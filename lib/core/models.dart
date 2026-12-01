@@ -305,6 +305,8 @@ class LibraryData {
     List<Tag>? tags,
     VaultSettings? settings,
     DateTime? createdAt,
+    this.inboxPrivateKey,
+    this.inboxPublicKey,
   })  : items = items ?? [],
         folders = folders ?? [],
         tags = tags ?? [],
@@ -317,6 +319,11 @@ class LibraryData {
   final VaultSettings settings;
   final DateTime createdAt;
 
+  /// The inbox key pair (see inbox.dart), base64: private key (PKCS#8) and
+  /// public key. Null until first set up.
+  String? inboxPrivateKey;
+  String? inboxPublicKey;
+
   static const int schemaVersion = 1;
 
   Map<String, dynamic> toJson() => {
@@ -326,6 +333,8 @@ class LibraryData {
         'folders': [for (final f in folders) f.toJson()],
         'tags': [for (final t in tags) t.toJson()],
         'settings': settings.toJson(),
+        if (inboxPrivateKey != null) 'inboxKey': inboxPrivateKey,
+        if (inboxPublicKey != null) 'inboxPub': inboxPublicKey,
       };
 
   factory LibraryData.fromJson(Map<String, dynamic> j) => LibraryData(
@@ -348,6 +357,8 @@ class LibraryData {
         ],
         settings: VaultSettings.fromJson(
             (j['settings'] as Map?)?.cast<String, dynamic>()),
+        inboxPrivateKey: j['inboxKey'] as String?,
+        inboxPublicKey: j['inboxPub'] as String?,
       );
 }
 

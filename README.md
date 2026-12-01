@@ -72,9 +72,16 @@ there are no accounts or cloud servers.
 **Adding and restoring**
 - **Move** files into Lockbox (the originals are deleted) or **Copy** them.
 - **Share › Lockbox** (Android): share files from Files, Photos or any other
-  app. After you unlock, they go into the **Unsorted** folder without tags
-  from their names. Apps usually don't let Lockbox delete the shared
-  originals; Lockbox says so, and you can delete them in that app.
+  app. **No passcode needed**: they are encrypted straight into Lockbox and
+  appear in the **Unsorted** folder (no tags from their names) when you next
+  unlock. Apps usually don't let Lockbox delete the shared originals; Lockbox
+  says so, and you can delete them in that app.
+- **Camera widget** (Android): add the *Lockbox camera* widget to the home
+  screen (or long-press the Lockbox icon › *Lockbox photo* / *Lockbox
+  video*). It opens the phone's own camera, which saves into Lockbox's private
+  storage instead of the gallery; Lockbox encrypts it at once and deletes the
+  unencrypted file. No passcode needed, and Lockbox needs no camera
+  permission.
 - **Restore** puts an unencrypted copy back on the device: to the **original
   location**, to the **default restore folder** chosen in Settings, or to any
   folder you choose. You can keep a copy in Lockbox or remove it.
@@ -155,6 +162,8 @@ that copy. Without them the build produces a `Lockbox-android-TEST-ONLY.apk`.
 Lockbox Vault/
   index.lbx        encrypted library: items, folders, tags, settings
   index.lbx.bak    previous copy of the index, used automatically if the main one is damaged
+  inbox.pub        public "send-only" key (see below)
+  inbox/           files sent in while locked, waiting for the next unlock
   blobs/ab/<id>    encrypted originals
   thumbs/ab/<id>   encrypted thumbnails
 ```
@@ -167,6 +176,16 @@ tag. Any part of a video can be decrypted on its own, so seeking is instant,
 and any tampering or corruption is detected. Each file has its own random key,
 which is protected by the vault's master key. The master key is protected by
 your passcode, so changing the passcode is instant.
+
+Files can be **sent in while Lockbox is locked** (Share, camera widget)
+without the passcode, like posting a letter through a letterbox. The vault
+has an inbox key pair: the public half (`inbox.pub`) can only *encrypt*
+files to the vault; the private half that opens them is kept inside the
+encrypted index, so it exists only after unlocking. Sending something in
+gives no access to anything already in the vault, and the files waiting in
+`inbox/` can't be read either (not even their names). On unlock they join
+the vault without being re-encrypted (only each file's key is re-wrapped).
+Details: `lib/core/inbox.dart`.
 
 ### Security notes
 

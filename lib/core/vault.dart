@@ -35,6 +35,7 @@ import 'auto_tag.dart';
 import 'blob_format.dart';
 import 'crypto.dart';
 import 'embedded_tags.dart';
+import 'inbox.dart';
 import 'models.dart';
 import 'ultra_hdr.dart';
 
@@ -325,6 +326,66 @@ class Vault {
     await encryptBytesToBlob(
         bytes: bytes, destPath: blobPath(id), masterKey: masterKey);
     return id;
+  }
+
+  // ----------------------------------------------------------------- inbox
+
+  /// Sets up the send-only inbox (once) and makes sure inbox.pub is right.
+  Future<void> ensureInbox() async {
+    if (data.inboxPrivateKey == null || data.inboxPublicKey == null) {
+      final (priv, pub) = await newInboxKeyPair();
+      data.inboxPrivateKey = base64Encode(priv);
+      data.inboxPublicKey = base64Encode(pub);
+      await save();
+    }
+    final pub = base64Decode(data.inboxPublicKey!);
+    final f = File(p.join(directory, kInboxPubFile));
+    if (!f.existsSync() || !_sameBytes(f.readAsBytesSync(), pub)) {
+      await f.writeAsBytes(pub, flush: true);
+    }
+  }
+
+  static bool _sameBytes(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  /// Moves files sent to the inbox while locked into the folder called
+  /// [folderName] (created if needed). Returns the new items.
+  Future<List<MediaItem>> adoptInbox({String folderName = 'Unsorted'}) async {
+    final key = data.inboxPrivateKey;
+    if (key == null) return const [];
+    final entries = await readInbox(directory, base64Decode(key));
+    if (entries.isEmpty) return const [];
+    final folder = topFolderNamed(folderName);
+    final added = <MediaItem>[];
+    for (final e in entries) {
+      try {
+        final blobId = randomId();
+        final thumbId = e.hasThumb ? randomId() : null;
+        await e.moveInto(masterKey, blobPath(blobId), thumbId == null ? null : thumbPath(thumbId));
+        final item = MediaItem.fromJson({
+          ...e.item,
+          'id': randomId(8),
+          'blob': blobId,
+          'thumb': ?thumbId,
+        })
+          ..folderId = folder.id;
+        for (final t in e.tags) {
+          item.tagIds.add(tagNamed(t).id);
+        }
+        data.items.add(item);
+        added.add(item);
+        await save();
+        await e.discard();
+      } catch (_) {
+        // Leave it for next time.
+      }
+    }
+    return added;
   }
 
   /// The top-level folder called [name], created if missing.

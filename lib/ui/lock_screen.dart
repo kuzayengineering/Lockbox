@@ -7,6 +7,7 @@ import '../core/vault.dart';
 import '../platform/native.dart';
 import '../state/app_state.dart';
 import 'common.dart' show TaskBanner, UpdateBanner;
+import 'send_in_panel.dart';
 
 /// Unlock screen (vault exists) or first-run setup (no vault yet).
 class LockScreen extends StatefulWidget {
@@ -26,6 +27,10 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
   /// is too early for Android to show the keyboard.
   void _focusPasscode() {
     if (!mounted || _busy) return;
+    // Just took a photo / shared a file: keep the keyboard out of the way
+    // of the message and "Take another" buttons. Tapping the box opens it.
+    final app = context.read<AppState>();
+    if (app.notice.value != null || app.lastCapture.value != null) return;
     _passFocus.requestFocus();
     Future<void>.delayed(const Duration(milliseconds: 200), () {
       if (mounted && _passFocus.hasFocus) {
@@ -137,11 +142,14 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
                     style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 24),
+                  if (!widget.setup) ...[const SendInPanel(), const TaskBanner()],
                   TextField(
                     controller: _pass,
                     focusNode: _passFocus,
                     obscureText: _obscure,
-                    autofocus: true,
+                    // Not when just sent something in: the keyboard would
+                    // cover the "Another photo" buttons.
+                    autofocus: app.notice.value == null && app.lastCapture.value == null,
                     enabled: !_busy,
                     onChanged: (_) => setState(() {}),
                     onSubmitted: (_) => widget.setup ? null : _unlock(),

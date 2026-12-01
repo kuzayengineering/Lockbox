@@ -381,3 +381,26 @@ Future<void> decryptBlobToFile(
     await r.close();
   }
 }
+
+/// Re-wraps a blob's file key: decrypts it with [from] and encrypts it with
+/// [to], rewriting only the 80-byte header. The contents are untouched.
+Future<void> rewrapBlobKey(String path, AesKey from, AesKey to) async {
+  final f = await File(path).open(mode: FileMode.append);
+  try {
+    await f.setPosition(0);
+    final raw = await f.read(kBlobHeaderLength);
+    final header = BlobHeader.parse(raw);
+    final fileKey = await header.unwrapFileKey(from);
+    final nonce = randomBytes(kNonceLength);
+    final wrapped = await to.encrypt(fileKey, nonce, aad: header.header16);
+    fileKey.fillRange(0, fileKey.length, 0);
+    final out = Uint8List.fromList(header.raw)
+      ..setRange(16, 28, nonce)
+      ..setRange(28, 76, wrapped);
+    await f.setPosition(0);
+    await f.writeFrom(out);
+    await f.flush();
+  } finally {
+    await f.close();
+  }
+}

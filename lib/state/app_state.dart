@@ -17,6 +17,7 @@ import '../core/blob_format.dart' show BlobReader;
 import '../core/compress_estimate.dart';
 import '../core/crypto.dart' show randomId;
 import '../core/embedded_tags.dart';
+import '../core/inbox.dart' show inboxAvailable, inboxCount;
 import '../core/updater.dart';
 import '../core/mp4_probe.dart';
 import '../core/library_query.dart';
@@ -55,6 +56,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       if (isUnlocked) lock();
     };
     Native.onShared = () => unawaited(addSharedFiles());
+    Native.onCapture = () => unawaited(checkCaptureRequest());
   }
 
   Phase phase = Phase.loading;
@@ -75,41 +77,146 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<File> get _configFile async =>
       File(p.join((await getApplicationSupportDirectory()).path, 'config.json'));
 
-  // ----------------------------------------------------------- sharing
+  // ------------------------------------------- sharing and the camera
+  //
+  // Files shared to Lockbox ("Share › Lockbox") and photos/videos from the
+  // camera widget go into the Unsorted folder, without tags from their
+  // names. No passcode is needed: while locked they go into the vault's
+  // send-only inbox (inbox.dart), which joins the vault on the next unlock.
 
-  /// A one-off message for the person (shown as a snack bar).
+  /// A one-off message for the person (snack bar; on the lock screen it
+  /// stays until unlocking).
   final notice = ValueNotifier<String?>(null);
 
-  bool _addingShared = false;
+  /// "photo" / "video" just taken from the camera widget (offers "another").
+  final lastCapture = ValueNotifier<String?>(null);
 
-  /// Files shared to Lockbox ("Share › Lockbox" in Files, Photos…) go into
-  /// the Unsorted folder, without tags from their names, once the vault is
-  /// unlocked. Then the Unsorted folder is opened.
+  bool _sending = false;
+
+  /// Files to add once unlocked (only if the vault has no inbox yet, i.e.
+  /// before the first unlock after updating Lockbox).
+  final _waiting = <PickedFile>[];
+
+  /// Picks up files shared to Lockbox and sends them in.
   Future<void> addSharedFiles() async {
-    if (!isUnlocked || _addingShared || task.value != null) return;
-    _addingShared = true;
-    try {
-      final files = await Native.takeShared();
-      if (files.isEmpty || !isUnlocked) return;
-      final unsorted = vault.topFolderNamed('Unsorted');
-      final r = await importFiles(files,
-          deleteOriginals: settings.deleteOriginalsOnImport,
-          autoTag: false,
-          intoFolder: unsorted.id);
-      if (!isUnlocked) return;
-      setQuery(LibraryQuery(sort: query.sort, descending: query.descending, folderId: unsorted.id));
-      final parts = ['Added ${r.added} to Unsorted'];
-      if (r.originalsKept > 0) {
-        parts.add('the originals are still in the app you shared from – delete them there '
+    if (phase == Phase.setup || phase == Phase.loading) return;
+    final files = await Native.takeShared();
+    if (files.isEmpty) return;
+    await _sendIn(files,
+        deleteOriginals: isUnlocked ? settings.deleteOriginalsOnImport : true,
+        what: files.length == 1 ? 'The file' : '${files.length} files',
+        keptNote: 'the originals are still in the app you shared from – delete them there '
             'if you don\'t want unprotected copies');
-      }
-      if (r.failures.isNotEmpty) parts.add('${r.failures.length} could not be added');
-      notice.value = parts.join(' · ');
-    } catch (e) {
-      notice.value = 'Couldn\'t add the shared files: $e';
-    } finally {
-      _addingShared = false;
+  }
+
+  /// Camera widget / shortcut: opens the camera if it was asked for.
+  Future<void> checkCaptureRequest() async {
+    final kind = await Native.takeCaptureRequest();
+    if (kind != null) await capture(kind);
+  }
+
+  /// Takes a photo or video with the phone's camera app straight into
+  /// Lockbox. Nothing is left in the gallery.
+  Future<void> capture(String kind) async {
+    if (phase == Phase.setup || phase == Phase.loading) {
+      notice.value = 'Set up Lockbox first.';
+      return;
     }
+    final CapturedFile? c;
+    try {
+      c = await external(() => Native.capture(kind));
+    } catch (e) {
+      notice.value = 'Couldn\'t open the camera: $e';
+      return;
+    }
+    if (c == null) return; // cancelled
+    lastCapture.value = kind;
+    await _sendIn([c.file],
+        deleteOriginals: true,
+        what: kind == 'video' ? 'Video' : 'Photo',
+        keptNote: c.elsewhere
+            ? 'your camera app also kept a copy in its gallery – delete it there'
+            : null);
+    if (c.elsewhere && notice.value != null && !notice.value!.contains('gallery')) {
+      notice.value = '${notice.value} · Your camera app also kept a copy in its gallery – delete it there.';
+    }
+  }
+
+  Future<void> _sendIn(List<PickedFile> files,
+      {required bool deleteOriginals, required String what, String? keptNote}) async {
+    if (_sending) {
+      _waiting.addAll(files);
+      return;
+    }
+    _sending = true;
+    try {
+      if (isUnlocked) {
+        final unsorted = vault.topFolderNamed('Unsorted');
+        final r = await importFiles(files,
+            deleteOriginals: deleteOriginals, autoTag: false, intoFolder: unsorted.id);
+        if (!isUnlocked) return;
+        setQuery(LibraryQuery(sort: query.sort, descending: query.descending, folderId: unsorted.id));
+        notice.value = _summary('Added ${r.added} to Unsorted', r, keptNote);
+        return;
+      }
+      final dir = vaultDir;
+      if (dir == null || !inboxAvailable(dir)) {
+        _waiting.addAll(files);
+        notice.value = '$what will be added when you unlock Lockbox.';
+        return;
+      }
+      task.value = TaskProgress('Encrypting into Lockbox…', total: files.length);
+      final r = await Importer.toInbox(dir).run(files,
+          deleteOriginals: deleteOriginals,
+          autoTag: false,
+          onProgress: (d, t, name) =>
+              task.value = TaskProgress('Encrypting into Lockbox…', done: d, total: t));
+      final waiting = inboxCount(dir);
+      final head = r.added == 0
+          ? 'Nothing was added'
+          : '${r.added == 1 ? what : '${r.added} files'} encrypted into Lockbox. '
+              '${waiting == 1 ? 'It' : 'They'} will be in Unsorted when you unlock';
+      notice.value = _summary(head, r, keptNote);
+    } catch (e) {
+      notice.value = 'Couldn\'t add to Lockbox: $e';
+    } finally {
+      task.value = null;
+      _sending = false;
+      // Anything that arrived meanwhile.
+      final dir = vaultDir;
+      if (_waiting.isNotEmpty && (isUnlocked || (dir != null && inboxAvailable(dir)))) {
+        final more = [..._waiting];
+        _waiting.clear();
+        unawaited(_sendIn(more, deleteOriginals: true, what: '${more.length} files'));
+      }
+    }
+  }
+
+  static String _summary(String head, ImportResult r, String? keptNote) {
+    final parts = [head];
+    if (r.originalsKept > 0 && keptNote != null) parts.add(keptNote);
+    if (r.failures.isNotEmpty) parts.add('${r.failures.length} could not be added');
+    return '${parts.join(' · ')}.';
+  }
+
+  /// On unlock: files sent while locked join the Unsorted folder.
+  Future<void> _afterUnlock(Vault v) async {
+    try {
+      await v.ensureInbox();
+      final adopted = await v.adoptInbox();
+      if (adopted.isNotEmpty && _vault == v) {
+        final unsorted = v.topFolderNamed('Unsorted');
+        setQuery(LibraryQuery(sort: query.sort, descending: query.descending, folderId: unsorted.id));
+        notice.value = '${adopted.length} item${adopted.length == 1 ? '' : 's'} added while Lockbox '
+            'was locked ${adopted.length == 1 ? 'is' : 'are'} in Unsorted.';
+      }
+    } catch (_) {}
+    if (_waiting.isNotEmpty && _vault == v) {
+      final files = [..._waiting];
+      _waiting.clear();
+      await _sendIn(files, deleteOriginals: true, what: '${files.length} files');
+    }
+    await addSharedFiles();
   }
 
   /// Windows: small unencrypted settings file (vault folder, update check).
@@ -138,6 +245,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         : Phase.setup;
     notifyListeners();
     if (canUpdate && checkUpdatesOnStart) unawaited(checkForUpdates());
+    // Opened by "Share › Lockbox" or the camera widget.
+    unawaited(() async {
+      // Photos/videos left behind if Lockbox was closed while the camera
+      // was open: add them now rather than leave them unencrypted.
+      final left = await Native.leftoverCaptures();
+      if (left.isNotEmpty) {
+        await _sendIn(left, deleteOriginals: true, what: '${left.length} photos/videos');
+      }
+      await addSharedFiles();
+      await checkCaptureRequest();
+    }());
   }
 
   // ----------------------------------------------------------- updates
@@ -262,8 +380,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _invalidate();
     phase = Phase.unlocked;
     notifyListeners();
-    // Files shared to Lockbox while it was locked.
-    unawaited(addSharedFiles());
+    notice.value = null;
+    lastCapture.value = null;
+    // Files sent while locked join the vault; pending shares are added.
+    unawaited(_afterUnlock(v));
   }
 
   Future<void> lock() async {

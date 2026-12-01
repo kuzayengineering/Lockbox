@@ -55,6 +55,7 @@ class Native {
         if (call.method == 'paused') _onPaused?.call();
         if (call.method == 'left') _onLeft?.call();
         if (call.method == 'shared') _onShared?.call();
+        if (call.method == 'capture') _onCapture?.call();
       });
     }
   }
@@ -65,6 +66,52 @@ class Native {
   /// picker…) is open on top of it: Home, Recents, another app, screen off.
   static set onLeft(void Function()? f) => _onLeft = f;
   static void Function()? _onLeft;
+
+  /// Called when the camera widget/shortcut opens Lockbox.
+  static set onCapture(void Function()? f) => _onCapture = f;
+  static void Function()? _onCapture;
+
+  /// "photo" / "video" if Lockbox was opened from the camera widget.
+  static Future<String?> takeCaptureRequest() async =>
+      isAndroid ? _ch.invokeMethod<String>('takeCaptureRequest') : null;
+
+  /// Opens the phone's camera app to take a photo or video into Lockbox's
+  /// private storage. Null if cancelled.
+  static Future<CapturedFile?> capture(String kind) async {
+    if (!isAndroid) return null;
+    final m = await _ch.invokeMapMethod<String, dynamic>('capture', {'kind': kind});
+    if (m == null) return null;
+    if (m['path'] != null) {
+      final path = m['path'] as String;
+      return CapturedFile(
+          PickedFile(name: m['name'] as String, mime: m['mime'] as String?, path: path,
+              size: File(path).lengthSync()),
+          elsewhere: false);
+    }
+    return CapturedFile(
+        PickedFile(
+            name: m['name'] as String,
+            size: (m['size'] as num?)?.toInt(),
+            mime: m['mime'] as String?,
+            uri: m['uri'] as String,
+            originalLocation: m['relativePath'] as String?),
+        elsewhere: true);
+  }
+
+  /// Camera files left in Lockbox's private storage (Lockbox was closed
+  /// while the camera was open).
+  static Future<List<PickedFile>> leftoverCaptures() async {
+    if (!isAndroid) return const [];
+    final list = await _ch.invokeListMethod<Map>('leftoverCaptures') ?? const [];
+    return [
+      for (final m in list)
+        PickedFile(
+            name: m['name'] as String,
+            mime: m['mime'] as String?,
+            path: m['path'] as String,
+            size: (m['size'] as num?)?.toInt())
+    ];
+  }
 
   /// Tests: files to report as shared.
   @visibleForTesting
@@ -462,4 +509,12 @@ class Native {
     }
     return path;
   }
+}
+
+/// A photo or video from the camera widget. [elsewhere]: the camera app
+/// saved it in its own gallery instead of Lockbox's private storage.
+class CapturedFile {
+  CapturedFile(this.file, {required this.elsewhere});
+  final PickedFile file;
+  final bool elsewhere;
 }

@@ -13,6 +13,7 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../core/crypto.dart';
 import '../core/embedded_tags.dart';
+import '../core/inbox.dart';
 import '../core/models.dart';
 import '../core/mp4_probe.dart';
 import '../core/ultra_hdr.dart';
@@ -88,8 +89,22 @@ class ImportResult {
 }
 
 class Importer {
-  Importer(this.vault);
-  final Vault vault;
+  /// Adds files to the unlocked [vault].
+  Importer(Vault this._vault) : _inboxDir = null;
+
+  /// Adds files to the send-only inbox of the LOCKED vault in [vaultDir]
+  /// (see inbox.dart); they join the vault when it is next unlocked.
+  Importer.toInbox(String vaultDir)
+      : _vault = null,
+        _inboxDir = vaultDir;
+
+  final Vault? _vault;
+  final String? _inboxDir;
+  Vault get vault => _vault!;
+
+  /// The vault locked part-way through (not relevant for the inbox).
+  bool get _stopped => _vault != null && _vault.isLocked;
+
   bool _autoTag = true;
 
   Future<ImportResult> run(
@@ -102,7 +117,7 @@ class Importer {
     _autoTag = autoTag;
     final result = ImportResult();
     for (var n = 0; n < files.length; n++) {
-      if (vault.isLocked) break; // Lockbox locked part-way: stop
+      if (_stopped) break; // Lockbox locked part-way: stop
       final f = files[n];
       onProgress?.call(n, files.length, f.name);
       try {
@@ -111,9 +126,9 @@ class Importer {
       } catch (e) {
         result.failures[f.name] = e.toString();
       }
-      if (n % 10 == 9 && !vault.isLocked) await vault.save();
+      if (n % 10 == 9 && _vault != null && !_stopped) await vault.save();
     }
-    if (!vault.isLocked) await vault.save();
+    if (_vault != null && !_stopped) await vault.save();
     onProgress?.call(files.length, files.length, '');
     return result;
   }
@@ -219,7 +234,22 @@ class Importer {
         } catch (_) {}
       }
 
-      // ---- encrypt
+      // ---- encrypt: into the inbox (vault locked)
+      if (_inboxDir != null) {
+        await addToInbox(_inboxDir,
+            sourcePath: opened.path,
+            item: item.toJson(),
+            thumbnail: thumb,
+            tags: await _embeddedTags(opened.path));
+        closed = true;
+        final deleted = await Native.close(opened, deleteOriginal: deleteOriginal);
+        if (deleteOriginal) {
+          deleted ? result.originalsDeleted++ : result.originalsKept++;
+        }
+        return true;
+      }
+
+      // ---- encrypt: into the vault
       final blobId = await vault.storeFile(opened.path);
       final stored = MediaItem.fromJson({...item.toJson(), 'blob': blobId});
       if (thumb != null) stored.thumbId = await vault.storeThumbnail(thumb);

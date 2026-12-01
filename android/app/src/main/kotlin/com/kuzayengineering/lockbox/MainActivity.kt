@@ -79,10 +79,15 @@ class MainActivity : FlutterActivity() {
     /** Files shared to Lockbox, waiting until the vault is unlocked. */
     private val sharedUris = mutableListOf<Uri>()
 
+    /** "photo" or "video" when opened from the camera widget/shortcut. */
+    private var pendingCapture: String? = null
+
     private fun collectShared(intent: Intent?) {
         if (intent == null) return
         val uris = mutableListOf<Uri>()
         when (intent.action) {
+            CameraWidget.ACTION_PHOTO -> { pendingCapture = "photo"; return }
+            CameraWidget.ACTION_VIDEO -> { pendingCapture = "video"; return }
             Intent.ACTION_SEND -> {
                 val u = if (Build.VERSION.SDK_INT >= 33) {
                     intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
@@ -112,7 +117,7 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         collectShared(intent)
-        nativeChannel?.invokeMethod("shared", null)
+        nativeChannel?.invokeMethod(if (pendingCapture != null) "capture" else "shared", null)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -503,6 +508,59 @@ class MainActivity : FlutterActivity() {
                 background(result) {
                     uris.mapNotNull { u -> try { describe(u) } catch (_: Exception) { null } }
                 }
+            }
+
+            // Camera widget: which kind of capture was asked for (once).
+            "takeCaptureRequest" -> {
+                result.success(pendingCapture)
+                pendingCapture = null
+            }
+
+            // Opens the phone's camera app, which saves the photo/video into
+            // Lockbox's private storage (CaptureProvider), not the gallery.
+            // Returns {path, name, mime} of the file, {uri…} if the camera
+            // app saved to its own gallery instead, or null if cancelled.
+            "capture" -> {
+                val video = call.argument<String>("kind") == "video"
+                val dir = CaptureProvider.dir(this).apply { mkdirs() }
+                val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US)
+                    .format(java.util.Date())
+                val name = if (video) "Lockbox video $stamp.mp4" else "Lockbox photo $stamp.jpg"
+                val file = File(dir, name)
+                val out = CaptureProvider.uriFor(this, name)
+                val intent = Intent(if (video) MediaStore.ACTION_VIDEO_CAPTURE else MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                    putExtra(MediaStore.EXTRA_OUTPUT, out)
+                    clipData = android.content.ClipData.newRawUri("", out)
+                    addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                try {
+                    launch(intent) { data ->
+                        background(result) {
+                            if (file.exists() && file.length() > 0) {
+                                mapOf("path" to file.absolutePath, "name" to name,
+                                      "mime" to if (video) "video/mp4" else "image/jpeg")
+                            } else {
+                                file.delete()
+                                val other = data?.data
+                                if (other != null && other != out) describe(other) + ("elsewhere" to true) else null
+                            }
+                        }
+                    }
+                } catch (e: android.content.ActivityNotFoundException) {
+                    result.error("native", "No camera app found", null)
+                }
+            }
+
+            // Capture files left behind (Lockbox was closed while the camera
+            // was open). Empty ones are removed; the rest are returned so
+            // they can be encrypted.
+            "leftoverCaptures" -> {
+                val files = CaptureProvider.dir(this).listFiles()?.toList() ?: emptyList()
+                result.success(files.mapNotNull { f ->
+                    if (f.length() == 0L) { f.delete(); null } else mapOf(
+                        "path" to f.absolutePath, "name" to f.name, "size" to f.length(),
+                        "mime" to if (f.name.endsWith(".mp4")) "video/mp4" else "image/jpeg")
+                })
             }
 
             "watchLeaving" -> {

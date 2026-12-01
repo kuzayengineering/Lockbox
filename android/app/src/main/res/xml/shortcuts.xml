@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the Lockbox icon: Photo / Video straight into Lockbox. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="photo"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_photo"
+        android:shortcutShortLabel="@string/shortcut_photo_short"
+        android:shortcutLongLabel="@string/shortcut_photo_long">
+        <intent
+            android:action="com.kuzayengineering.lockbox.CAPTURE_PHOTO"
+            android:targetPackage="com.kuzayengineering.lockbox"
+            android:targetClass="com.kuzayengineering.lockbox.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="video"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_video"
+        android:shortcutShortLabel="@string/shortcut_video_short"
+        android:shortcutLongLabel="@string/shortcut_video_long">
+        <intent
+            android:action="com.kuzayengineering.lockbox.CAPTURE_VIDEO"
+            android:targetPackage="com.kuzayengineering.lockbox"
+            android:targetClass="com.kuzayengineering.lockbox.MainActivity" />
+    </shortcut>
+</shortcuts>
