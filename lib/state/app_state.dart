@@ -54,6 +54,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     Native.onLeft = () {
       if (isUnlocked) lock();
     };
+    Native.onShared = () => unawaited(addSharedFiles());
   }
 
   Phase phase = Phase.loading;
@@ -73,6 +74,43 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<File> get _configFile async =>
       File(p.join((await getApplicationSupportDirectory()).path, 'config.json'));
+
+  // ----------------------------------------------------------- sharing
+
+  /// A one-off message for the person (shown as a snack bar).
+  final notice = ValueNotifier<String?>(null);
+
+  bool _addingShared = false;
+
+  /// Files shared to Lockbox ("Share › Lockbox" in Files, Photos…) go into
+  /// the Unsorted folder, without tags from their names, once the vault is
+  /// unlocked. Then the Unsorted folder is opened.
+  Future<void> addSharedFiles() async {
+    if (!isUnlocked || _addingShared || task.value != null) return;
+    _addingShared = true;
+    try {
+      final files = await Native.takeShared();
+      if (files.isEmpty || !isUnlocked) return;
+      final unsorted = vault.topFolderNamed('Unsorted');
+      final r = await importFiles(files,
+          deleteOriginals: settings.deleteOriginalsOnImport,
+          autoTag: false,
+          intoFolder: unsorted.id);
+      if (!isUnlocked) return;
+      setQuery(LibraryQuery(sort: query.sort, descending: query.descending, folderId: unsorted.id));
+      final parts = ['Added ${r.added} to Unsorted'];
+      if (r.originalsKept > 0) {
+        parts.add('the originals are still in the app you shared from – delete them there '
+            'if you don\'t want unprotected copies');
+      }
+      if (r.failures.isNotEmpty) parts.add('${r.failures.length} could not be added');
+      notice.value = parts.join(' · ');
+    } catch (e) {
+      notice.value = 'Couldn\'t add the shared files: $e';
+    } finally {
+      _addingShared = false;
+    }
+  }
 
   /// Windows: small unencrypted settings file (vault folder, update check).
   Map<String, dynamic> _config = {};
@@ -224,6 +262,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _invalidate();
     phase = Phase.unlocked;
     notifyListeners();
+    // Files shared to Lockbox while it was locked.
+    unawaited(addSharedFiles());
   }
 
   Future<void> lock() async {
@@ -445,14 +485,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   // ----------------------------------------------------------- import
 
   Future<ImportResult> importFiles(List<PickedFile> files,
-      {required bool deleteOriginals, bool? autoTag}) async {
+      {required bool deleteOriginals, bool? autoTag, String? intoFolder}) async {
     task.value = TaskProgress('Adding ${files.length} file(s)…', total: files.length);
     try {
       return await external(() => Importer(vault).run(
             files,
             deleteOriginals: deleteOriginals,
             autoTag: autoTag ?? settings.autoTagFromNames,
-            folderId: showingFolders ? null : query.folderId,
+            folderId: intoFolder ?? (showingFolders ? null : query.folderId),
             onProgress: (d, t, name) {
               task.value = TaskProgress('Encrypting $name', done: d, total: t);
               changed(save: false); // show items as they arrive

@@ -74,8 +74,51 @@ class MainActivity : FlutterActivity() {
     private val imports = HashMap<Int, ImportHandle>()
     private val nextHandle = AtomicInteger(1)
 
+    // ------------------------------------------------ "Share › Lockbox"
+
+    /** Files shared to Lockbox, waiting until the vault is unlocked. */
+    private val sharedUris = mutableListOf<Uri>()
+
+    private fun collectShared(intent: Intent?) {
+        if (intent == null) return
+        val uris = mutableListOf<Uri>()
+        when (intent.action) {
+            Intent.ACTION_SEND -> {
+                val u = if (Build.VERSION.SDK_INT >= 33) {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION") intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                }
+                u?.let { uris.add(it) }
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val list = if (Build.VERSION.SDK_INT >= 33) {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION") intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+                }
+                list?.let { uris.addAll(it) }
+            }
+            else -> return
+        }
+        if (uris.isEmpty()) {
+            intent.clipData?.let { c -> for (i in 0 until c.itemCount) c.getItemAt(i).uri?.let { uris.add(it) } }
+        }
+        synchronized(sharedUris) {
+            for (u in uris) if (!sharedUris.contains(u)) sharedUris.add(u)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        collectShared(intent)
+        nativeChannel?.invokeMethod("shared", null)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A share that started Lockbox (not again when Android recreates it).
+        if (savedInstanceState == null) collectShared(intent)
         // Block screenshots / screen recording / casting and hide content in
         // the recent-apps switcher. Always on: nothing in Lockbox is shareable.
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
@@ -453,6 +496,15 @@ class MainActivity : FlutterActivity() {
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            // Files shared to Lockbox since last asked (described like
+            // picked files), then forgotten.
+            "takeShared" -> {
+                val uris = synchronized(sharedUris) { sharedUris.toList().also { sharedUris.clear() } }
+                background(result) {
+                    uris.mapNotNull { u -> try { describe(u) } catch (_: Exception) { null } }
+                }
+            }
+
             "watchLeaving" -> {
                 if (call.arguments == true) startWatching() else stopWatching()
                 result.success(null)

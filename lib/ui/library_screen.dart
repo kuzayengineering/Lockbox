@@ -37,12 +37,24 @@ class _LibraryScreenState extends State<LibraryScreen> {
     super.initState();
     // Windows: files dragged in from Explorer are added like the Add button.
     Native.onDropped = _onDropped;
+    _notices = app.notice..addListener(_showNotice);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showNotice());
   }
+
+  late final ValueNotifier<String?> _notices;
 
   @override
   void dispose() {
     Native.onDropped = null;
+    _notices.removeListener(_showNotice);
     super.dispose();
+  }
+
+  void _showNotice() {
+    final msg = _notices.value;
+    if (msg == null || !mounted) return;
+    _notices.value = null;
+    snack(context, msg);
   }
 
   void _onDropped(List<String> paths) {

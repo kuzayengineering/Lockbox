@@ -54,6 +54,7 @@ class Native {
       _ch.setMethodCallHandler((call) async {
         if (call.method == 'paused') _onPaused?.call();
         if (call.method == 'left') _onLeft?.call();
+        if (call.method == 'shared') _onShared?.call();
       });
     }
   }
@@ -64,6 +65,41 @@ class Native {
   /// picker…) is open on top of it: Home, Recents, another app, screen off.
   static set onLeft(void Function()? f) => _onLeft = f;
   static void Function()? _onLeft;
+
+  /// Tests: files to report as shared.
+  @visibleForTesting
+  static List<PickedFile>? debugShared;
+
+  /// Tests: behave as if a share just arrived.
+  @visibleForTesting
+  static void simulateShared() => _onShared?.call();
+
+  /// Called when files are shared to Lockbox ("Share › Lockbox").
+  static set onShared(void Function()? f) => _onShared = f;
+  static void Function()? _onShared;
+
+  /// Files shared to Lockbox and not yet added (each is returned once).
+  static Future<List<PickedFile>> takeShared() async {
+    if (!isAndroid) {
+      final f = debugShared ?? const <PickedFile>[];
+      debugShared = null;
+      return f;
+    }
+    final list = await _ch.invokeListMethod<Map>('takeShared') ?? const [];
+    return [
+      for (final m in list)
+        PickedFile(
+          name: m['name'] as String,
+          size: (m['size'] as num?)?.toInt(),
+          mime: m['mime'] as String?,
+          uri: m['uri'] as String,
+          originalLocation: m['relativePath'] as String?,
+          modified: m['modified'] == null
+              ? null
+              : DateTime.fromMillisecondsSinceEpoch((m['modified'] as num).toInt()),
+        )
+    ];
+  }
 
   /// Tests: behave as if Android reported that the person left.
   @visibleForTesting

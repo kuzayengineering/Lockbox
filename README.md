@@ -71,6 +71,10 @@ there are no accounts or cloud servers.
 
 **Adding and restoring**
 - **Move** files into Lockbox (the originals are deleted) or **Copy** them.
+- **Share › Lockbox** (Android): share files from Files, Photos or any other
+  app. After you unlock, they go into the **Unsorted** folder without tags
+  from their names. Apps usually don't let Lockbox delete the shared
+  originals; Lockbox says so, and you can delete them in that app.
 - **Restore** puts an unencrypted copy back on the device: to the **original
   location**, to the **default restore folder** chosen in Settings, or to any
   folder you choose. You can keep a copy in Lockbox or remove it.
