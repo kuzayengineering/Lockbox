@@ -76,9 +76,9 @@ there are no accounts or cloud servers.
   appear in the **Unsorted** folder (no tags from their names) when you next
   unlock. Apps usually don't let Lockbox delete the shared originals; Lockbox
   says so, and you can delete them in that app.
-- **Camera widget** (Android): add the *Lockbox camera* widget to the home
-  screen (or long-press the Lockbox icon › *Lockbox photo* / *Lockbox
-  video*). It opens the phone's own camera, which saves into Lockbox's private
+- **Camera widgets** (Android): add the 1×1 *Lockbox photo* and/or *Lockbox
+  video* widget to the home screen (or long-press the Lockbox icon ›
+  *Lockbox photo* / *Lockbox video*). It opens the phone's own camera, which saves into Lockbox's private
   storage instead of the gallery; Lockbox encrypts it at once and deletes the
   unencrypted file. No passcode needed, and Lockbox needs no camera
   permission.

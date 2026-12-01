@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="camera_widget_description">Take photos and videos straight into Lockbox</string>
+    <string name="widget_photo_description">Take a photo straight into Lockbox</string>
+    <string name="widget_video_description">Record a video straight into Lockbox</string>
     <string name="shortcut_photo_short">Lockbox photo</string>
     <string name="shortcut_photo_long">Take a photo into Lockbox</string>
     <string name="shortcut_video_short">Lockbox video</string>
