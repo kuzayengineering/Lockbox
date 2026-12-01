@@ -3,8 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../state/app_state.dart';
 
-/// Lock screen: what was just sent into Lockbox (camera widget, Share), with
-/// buttons to take another photo or video. No passcode needed.
+/// Lock screen: Photo / Video buttons after tapping the camera widget, and
+/// what was just sent into Lockbox (camera, Share). No passcode needed.
 class SendInPanel extends StatelessWidget {
   const SendInPanel({super.key});
 
@@ -13,11 +13,11 @@ class SendInPanel extends StatelessWidget {
     final app = context.read<AppState>();
     final scheme = Theme.of(context).colorScheme;
     return ListenableBuilder(
-      listenable: Listenable.merge([app.notice, app.lastCapture, app.task]),
+      listenable: Listenable.merge([app.notice, app.chooseCapture, app.task]),
       builder: (context, _) {
         final msg = app.notice.value;
-        final kind = app.lastCapture.value;
-        if (msg == null && kind == null) return const SizedBox.shrink();
+        final choose = app.chooseCapture.value;
+        if (msg == null && !choose) return const SizedBox.shrink();
         final busy = app.task.value != null;
         return Padding(
           padding: const EdgeInsets.only(bottom: 20),
@@ -34,22 +34,24 @@ class SendInPanel extends StatelessWidget {
                     Expanded(
                         child: Text(msg, style: TextStyle(color: scheme.onSecondaryContainer))),
                   ]),
-                if (kind != null) ...[
+                if (choose) ...[
+                  Text('Take a photo or video straight into Lockbox',
+                      style: TextStyle(color: scheme.onSecondaryContainer)),
                   const SizedBox(height: 10),
                   Row(children: [
                     Expanded(
-                      child: FilledButton.tonalIcon(
+                      child: FilledButton.icon(
                         onPressed: busy ? null : () => app.capture('photo'),
                         icon: const Icon(Icons.photo_camera_outlined),
-                        label: Text(kind == 'photo' ? 'Another photo' : 'Photo'),
+                        label: const Text('Photo'),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: FilledButton.tonalIcon(
+                      child: FilledButton.icon(
                         onPressed: busy ? null : () => app.capture('video'),
                         icon: const Icon(Icons.videocam_outlined),
-                        label: Text(kind == 'video' ? 'Another video' : 'Video'),
+                        label: const Text('Video'),
                       ),
                     ),
                   ]),

@@ -49,28 +49,17 @@
                 <data android:mimeType="*/*"/>
             </intent-filter>
         </activity>
-        <!-- 1×1 camera widgets: photo / video straight into Lockbox. -->
+        <!-- 1×1 camera widget: photo or video straight into Lockbox. -->
         <receiver
             android:name=".CameraWidget"
-            android:label="Lockbox photo"
+            android:label="Lockbox camera"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_photo_info" />
-        </receiver>
-        <receiver
-            android:name=".VideoWidget"
-            android:label="Lockbox video"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_video_info" />
+                android:resource="@xml/widget_camera_info" />
         </receiver>
         <!-- Where the camera app saves a widget photo/video: Lockbox's own
              private storage, encrypted and deleted straight away. -->

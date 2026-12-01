@@ -6,7 +6,7 @@
     android:targetCellHeight="1"
     android:resizeMode="none"
     android:widgetCategory="home_screen"
-    android:initialLayout="@layout/widget_video"
-    android:previewLayout="@layout/widget_video"
-    android:description="@string/widget_video_description"
+    android:initialLayout="@layout/widget_camera"
+    android:previewImage="@drawable/widget_camera"
+    android:description="@string/widget_camera_description"
     android:updatePeriodMillis="0" />

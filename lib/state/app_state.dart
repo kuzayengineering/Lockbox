@@ -88,8 +88,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// stays until unlocking).
   final notice = ValueNotifier<String?>(null);
 
-  /// "photo" / "video" just taken from the camera widget (offers "another").
-  final lastCapture = ValueNotifier<String?>(null);
+  /// The camera widget was tapped: the lock screen shows Photo / Video.
+  final chooseCapture = ValueNotifier<bool>(false);
 
   bool _sending = false;
 
@@ -109,10 +109,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
             'if you don\'t want unprotected copies');
   }
 
-  /// Camera widget / shortcut: opens the camera if it was asked for.
+  /// Camera widget / shortcut: asks Photo or Video (widget), or opens the
+  /// camera straight away (shortcuts).
   Future<void> checkCaptureRequest() async {
     final kind = await Native.takeCaptureRequest();
-    if (kind != null) await capture(kind);
+    if (kind == null) return;
+    if (kind == 'choose') {
+      notice.value = null;
+      chooseCapture.value = true;
+    } else {
+      await capture(kind);
+    }
   }
 
   /// Takes a photo or video with the phone's camera app straight into
@@ -129,8 +136,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       notice.value = 'Couldn\'t open the camera: $e';
       return;
     }
+    chooseCapture.value = false;
     if (c == null) return; // cancelled
-    lastCapture.value = kind;
     await _sendIn([c.file],
         deleteOriginals: true,
         what: kind == 'video' ? 'Video' : 'Photo',
@@ -381,7 +388,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     phase = Phase.unlocked;
     notifyListeners();
     notice.value = null;
-    lastCapture.value = null;
+    chooseCapture.value = false;
     // Files sent while locked join the vault; pending shares are added.
     unawaited(_afterUnlock(v));
   }

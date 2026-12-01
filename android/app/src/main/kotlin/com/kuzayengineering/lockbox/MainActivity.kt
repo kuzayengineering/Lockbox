@@ -86,6 +86,7 @@ class MainActivity : FlutterActivity() {
         if (intent == null) return
         val uris = mutableListOf<Uri>()
         when (intent.action) {
+            CameraWidget.ACTION_CHOOSE -> { pendingCapture = "choose"; return }
             CameraWidget.ACTION_PHOTO -> { pendingCapture = "photo"; return }
             CameraWidget.ACTION_VIDEO -> { pendingCapture = "video"; return }
             Intent.ACTION_SEND -> {
