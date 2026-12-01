@@ -77,11 +77,17 @@ there are no accounts or cloud servers.
   unlock. Apps usually don't let Lockbox delete the shared originals; Lockbox
   says so, and you can delete them in that app.
 - **Camera widget** (Android): add the 1×1 *Lockbox camera* widget to the
-  home screen. Tap it, choose **Photo** or **Video** (no passcode), and the
-  phone's own camera opens in that mode, saving into Lockbox's private
-  storage instead of the gallery; Lockbox encrypts it at once and deletes the
-  unencrypted file. (Long-pressing the Lockbox icon also offers *Lockbox
-  photo* / *Lockbox video* shortcuts.) Lockbox needs no camera permission.
+  home screen. It opens the phone's normal camera (photo/video switch, 10-bit
+  HDR). When you come back to Lockbox, the photos and videos taken since are
+  encrypted into Lockbox (no passcode) and deleted from the gallery. Lockbox
+  asks for access to photos and videos the first time; Android asks before
+  each deletion unless *Settings › Camera widget: delete without asking* is
+  turned on. **Note:** until you come back, the shots are in the gallery, and
+  Google Photos backup may upload them; turn backup off to keep them private.
+- **Lockbox photo / Lockbox video** shortcuts (long-press the Lockbox icon):
+  the camera saves straight into Lockbox's private storage, never the
+  gallery, but in this mode the camera offers no photo/video switch and
+  records standard (not HDR) video. No permission needed.
 - **Restore** puts an unencrypted copy back on the device: to the **original
   location**, to the **default restore folder** chosen in Settings, or to any
   folder you choose. You can keep a copy in Lockbox or remove it.

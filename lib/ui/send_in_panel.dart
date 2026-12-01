@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../platform/native.dart';
 import '../state/app_state.dart';
 
-/// Lock screen: Photo / Video buttons after tapping the camera widget, and
-/// what was just sent into Lockbox (camera, Share). No passcode needed.
+/// Lock screen: what was just sent into Lockbox (camera, Share), and the
+/// first-time camera widget explanation. No passcode needed.
 class SendInPanel extends StatelessWidget {
   const SendInPanel({super.key});
 
@@ -13,12 +14,12 @@ class SendInPanel extends StatelessWidget {
     final app = context.read<AppState>();
     final scheme = Theme.of(context).colorScheme;
     return ListenableBuilder(
-      listenable: Listenable.merge([app.notice, app.chooseCapture, app.task]),
+      listenable: Listenable.merge([app.notice, app.cameraSetup, app.task]),
       builder: (context, _) {
         final msg = app.notice.value;
-        final choose = app.chooseCapture.value;
-        if (msg == null && !choose) return const SizedBox.shrink();
-        final busy = app.task.value != null;
+        final setup = app.cameraSetup.value;
+        if (msg == null && !setup) return const SizedBox.shrink();
+        final text = TextStyle(color: scheme.onSecondaryContainer);
         return Padding(
           padding: const EdgeInsets.only(bottom: 20),
           child: Card(
@@ -27,35 +28,36 @@ class SendInPanel extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (setup) ...[
+                  Text('Lockbox camera', style: text.copyWith(fontWeight: FontWeight.w600, fontSize: 16)),
+                  const SizedBox(height: 6),
+                  Text(
+                      'The widget opens your normal camera. When you come back to Lockbox '
+                      '(Back button), the photos and videos you took are encrypted into Lockbox '
+                      'and deleted from the gallery – no passcode needed.\n\n'
+                      'To find them, Lockbox needs access to your photos and videos: choose '
+                      '“Allow all”.\n\n'
+                      'Until you come back, the shots are in the gallery. If Google Photos backup '
+                      'is on, it may upload them first, and that cloud copy stays. Turn backup off '
+                      'to keep them private.',
+                      style: text),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: app.allowCameraAccess,
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    label: const Text('Allow and open camera'),
+                  ),
+                  TextButton(
+                    onPressed: Native.openManageMediaSettings,
+                    child: const Text('Optional: skip the “delete?” question each time'),
+                  ),
+                ],
                 if (msg != null)
                   Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Icon(Icons.lock_outline, color: scheme.onSecondaryContainer),
                     const SizedBox(width: 12),
-                    Expanded(
-                        child: Text(msg, style: TextStyle(color: scheme.onSecondaryContainer))),
+                    Expanded(child: Text(msg, style: text)),
                   ]),
-                if (choose) ...[
-                  Text('Take a photo or video straight into Lockbox',
-                      style: TextStyle(color: scheme.onSecondaryContainer)),
-                  const SizedBox(height: 10),
-                  Row(children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: busy ? null : () => app.capture('photo'),
-                        icon: const Icon(Icons.photo_camera_outlined),
-                        label: const Text('Photo'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: busy ? null : () => app.capture('video'),
-                        icon: const Icon(Icons.videocam_outlined),
-                        label: const Text('Video'),
-                      ),
-                    ),
-                  ]),
-                ],
               ]),
             ),
           ),

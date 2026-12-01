@@ -83,6 +83,16 @@ class SettingsScreen extends StatelessWidget {
               onChanged: (v) => app.updateSettings((x) => x.autoTagFromNames = v),
             ),
 
+            if (Native.isAndroid)
+              const ListTile(
+                leading: Icon(Icons.photo_camera_outlined),
+                title: Text('Camera widget: delete without asking'),
+                subtitle: Text('Lets Lockbox remove the shots it moved in from the gallery without '
+                    'Android\'s “Allow delete?” question. Opens Android settings: turn on '
+                    '“Allow media management”.'),
+                onTap: Native.openManageMediaSettings,
+              ),
+
             section('Restoring files'),
             ListTile(
               leading: const Icon(Icons.folder_special_outlined),

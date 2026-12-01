@@ -86,7 +86,7 @@ class MainActivity : FlutterActivity() {
         if (intent == null) return
         val uris = mutableListOf<Uri>()
         when (intent.action) {
-            CameraWidget.ACTION_CHOOSE -> { pendingCapture = "choose"; return }
+            CameraWidget.ACTION_CHOOSE -> { pendingCapture = "camera"; return }
             CameraWidget.ACTION_PHOTO -> { pendingCapture = "photo"; return }
             CameraWidget.ACTION_VIDEO -> { pendingCapture = "video"; return }
             Intent.ACTION_SEND -> {
@@ -113,6 +113,73 @@ class MainActivity : FlutterActivity() {
         synchronized(sharedUris) {
             for (u in uris) if (!sharedUris.contains(u)) sharedUris.add(u)
         }
+    }
+
+    // ------------------------------------------------ camera widget
+    //
+    // The widget opens the phone's normal camera app (photo/video switch,
+    // 10-bit HDR…). Its shots land in the gallery (DCIM/Camera); when the
+    // person comes back to Lockbox, the ones taken since the widget was
+    // tapped are encrypted into Lockbox and deleted from the gallery.
+
+    /** Results that need the result code (delete confirmation). */
+    private val pendingCodes = HashMap<Int, (Int) -> Unit>()
+    private val pendingPermissions = HashMap<Int, (Boolean) -> Unit>()
+
+    private val prefs by lazy { getSharedPreferences("camera_session", MODE_PRIVATE) }
+
+    private val mediaPermissions: Array<String>
+        get() = if (Build.VERSION.SDK_INT >= 33) {
+            arrayOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VIDEO)
+        } else {
+            arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+
+    private fun hasMediaAccess() = mediaPermissions.all {
+        checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        val cb = pendingPermissions.remove(requestCode)
+        if (cb != null) {
+            cb(grantResults.isNotEmpty() && grantResults.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED })
+            return
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
+    /** New camera shots (photos and videos in DCIM/Camera) since [sinceMs]. */
+    private fun cameraShotsSince(sinceMs: Long): List<Map<String, Any?>> {
+        val out = mutableListOf<Map<String, Any?>>()
+        val volume = MediaStore.VOLUME_EXTERNAL_PRIMARY
+        for ((collection, video) in listOf(
+            MediaStore.Images.Media.getContentUri(volume) to false,
+            MediaStore.Video.Media.getContentUri(volume) to true,
+        )) {
+            val cols = arrayOf(
+                MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.MIME_TYPE,
+                MediaStore.MediaColumns.DATE_MODIFIED, MediaStore.MediaColumns.RELATIVE_PATH,
+            )
+            val where = "${MediaStore.MediaColumns.DATE_ADDED} >= ? AND " +
+                "${MediaStore.MediaColumns.IS_PENDING} = 0 AND " +
+                "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
+            val args = arrayOf(((sinceMs / 1000) - 2).toString(), "DCIM/Camera%")
+            contentResolver.query(collection, cols, where, args, null)?.use { c ->
+                while (c.moveToNext()) {
+                    val uri = android.content.ContentUris.withAppendedId(collection, c.getLong(0))
+                    out.add(mapOf(
+                        "uri" to uri.toString(),
+                        "name" to (c.getString(1) ?: if (video) "video.mp4" else "photo.jpg"),
+                        "size" to c.getLong(2),
+                        "mime" to c.getString(3),
+                        "modified" to c.getLong(4) * 1000,
+                        "relativePath" to c.getString(5),
+                    ))
+                }
+            }
+        }
+        return out
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -270,6 +337,7 @@ class MainActivity : FlutterActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        pendingCodes.remove(requestCode)?.let { it(resultCode); return }
         val cb = pending.remove(requestCode)
         if (cb != null) {
             cb(if (resultCode == Activity.RESULT_OK) data else null)
@@ -310,7 +378,7 @@ class MainActivity : FlutterActivity() {
     private fun originalFolder(uri: Uri): String? {
         // 1. The real file behind the picked document. Works for the picker's
         //    Images / Videos / Downloads / Recent views without needing any
-        //    media permission (Lockbox has none).
+        //    media permission (only the camera widget asks for one).
         try {
             contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
                 val real = Os.readlink("/proc/self/fd/${pfd.fd}")
@@ -562,6 +630,70 @@ class MainActivity : FlutterActivity() {
                         "path" to f.absolutePath, "name" to f.name, "size" to f.length(),
                         "mime" to if (f.name.endsWith(".mp4")) "video/mp4" else "image/jpeg")
                 })
+            }
+
+            // Photos/videos permission, asked for the camera widget.
+            "mediaAccess" -> {
+                val ask = call.arguments == true
+                if (hasMediaAccess() || !ask) { result.success(hasMediaAccess()); return }
+                val code = nextRequest.incrementAndGet()
+                pendingPermissions[code] = { ok -> result.success(ok) }
+                requestPermissions(mediaPermissions, code)
+            }
+
+            // Whether deleting from the gallery can skip the confirmation
+            // ("Media management apps" special access, Android 12+).
+            "canManageMedia" -> result.success(
+                Build.VERSION.SDK_INT >= 31 && MediaStore.canManageMedia(this))
+
+            "openManageMediaSettings" -> {
+                if (Build.VERSION.SDK_INT >= 31) {
+                    startActivity(Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA,
+                        Uri.parse("package:$packageName")))
+                }
+                result.success(null)
+            }
+
+            // Opens the normal camera app and remembers when, so the shots
+            // taken from now on can be moved into Lockbox afterwards.
+            "openCamera" -> {
+                prefs.edit().putLong("since", System.currentTimeMillis()).apply()
+                try {
+                    startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+                    result.success(true)
+                } catch (e: android.content.ActivityNotFoundException) {
+                    prefs.edit().remove("since").apply()
+                    result.error("native", "No camera app found", null)
+                }
+            }
+
+            // Shots taken since the camera was opened from the widget (each
+            // reported until the session is ended with "endCameraSession").
+            "cameraShots" -> {
+                val since = prefs.getLong("since", 0L)
+                if (since == 0L || !hasMediaAccess()) { result.success(emptyList<Any>()); return }
+                background(result) { cameraShotsSince(since) }
+            }
+
+            "endCameraSession" -> {
+                prefs.edit().remove("since").apply()
+                result.success(null)
+            }
+
+            // Deletes gallery items for good (not to the trash). Android asks
+            // for confirmation unless Lockbox has "Media management" access.
+            "deleteMedia" -> {
+                val uris = (call.argument<List<String>>("uris") ?: emptyList()).map { Uri.parse(it) }
+                if (uris.isEmpty()) { result.success(true); return }
+                try {
+                    val req = MediaStore.createDeleteRequest(contentResolver, uris)
+                    val code = nextRequest.incrementAndGet()
+                    pendingCodes[code] = { rc -> result.success(rc == Activity.RESULT_OK) }
+                    @Suppress("DEPRECATION")
+                    startIntentSenderForResult(req.intentSender, code, null, 0, 0, 0)
+                } catch (e: Exception) {
+                    result.error("native", e.message, null)
+                }
             }
 
             "watchLeaving" -> {

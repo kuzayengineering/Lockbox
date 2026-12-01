@@ -88,8 +88,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// stays until unlocking).
   final notice = ValueNotifier<String?>(null);
 
-  /// The camera widget was tapped: the lock screen shows Photo / Video.
-  final chooseCapture = ValueNotifier<bool>(false);
+  /// The camera widget needs photos/videos access first: the lock screen
+  /// explains and offers "Allow".
+  final cameraSetup = ValueNotifier<bool>(false);
 
   bool _sending = false;
 
@@ -114,11 +115,89 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> checkCaptureRequest() async {
     final kind = await Native.takeCaptureRequest();
     if (kind == null) return;
-    if (kind == 'choose') {
-      notice.value = null;
-      chooseCapture.value = true;
+    if (kind == 'camera') {
+      await openWidgetCamera();
     } else {
       await capture(kind);
+    }
+  }
+
+  // ---- camera widget: the normal camera, then move the shots in
+  //
+  // The widget opens the phone's normal camera (photo/video switch, HDR).
+  // Its shots are saved to the gallery; when the person comes back to
+  // Lockbox, those taken since the widget was tapped are encrypted into
+  // Lockbox and deleted from the gallery.
+
+  bool _sweeping = false;
+
+  /// Widget tapped: open the camera (after asking for photos/videos access
+  /// the first time).
+  Future<void> openWidgetCamera() async {
+    if (phase == Phase.setup || phase == Phase.loading) {
+      notice.value = 'Set up Lockbox first.';
+      return;
+    }
+    if (!await Native.mediaAccess()) {
+      notice.value = null;
+      cameraSetup.value = true;
+      return;
+    }
+    cameraSetup.value = false;
+    try {
+      await Native.openCamera();
+    } catch (e) {
+      notice.value = 'Couldn\'t open the camera: $e';
+    }
+  }
+
+  /// "Allow" on the lock screen: ask Android for photos/videos access, then
+  /// open the camera.
+  Future<void> allowCameraAccess() async {
+    if (await Native.mediaAccess(ask: true)) {
+      await openWidgetCamera();
+    } else {
+      notice.value = 'Lockbox needs access to photos and videos (choose “Allow all”) to move '
+          'camera shots out of the gallery.';
+    }
+  }
+
+  /// Back from the camera: move the new shots into Lockbox and delete them
+  /// from the gallery.
+  Future<void> sweepCamera() async {
+    if (!Native.isAndroid || _sweeping || _sending) return;
+    if (phase != Phase.locked && phase != Phase.unlocked) return;
+    final dir = vaultDir;
+    if (!isUnlocked && (dir == null || !inboxAvailable(dir))) return; // after unlocking
+    _sweeping = true;
+    try {
+      final shots = await Native.cameraShots();
+      if (shots.isEmpty) {
+        await Native.endCameraSession();
+        return;
+      }
+      final r = await _sendIn(shots,
+          deleteOriginals: false, what: shots.length == 1 ? 'The shot' : '${shots.length} shots');
+      if (r == null) return; // queued; try again later
+      final moved = [for (final f in shots) if (!r.failures.containsKey(f.name)) f.uri!];
+      await Native.endCameraSession();
+      if (moved.isEmpty) return;
+      final n = moved.length;
+      final what = n == 1 ? 'The photo/video' : '$n photos/videos';
+      final deleted = await Native.deleteMedia(moved);
+      final verb = n == 1 ? 'is' : 'are';
+      final place = isUnlocked ? 'in Unsorted' : 'encrypted into Lockbox (in Unsorted when you unlock)';
+      notice.value = deleted
+          ? '$what $verb $place and removed from the gallery.'
+          : '$what $verb $place, but $verb still in the gallery (deleting was cancelled). '
+              'Delete ${n == 1 ? 'it' : 'them'} in Google Photos.';
+      if (r.failures.isNotEmpty) {
+        notice.value = '${notice.value} ${r.failures.length} could not be added and stayed in the gallery.';
+      }
+    } catch (e) {
+      notice.value = 'Couldn\'t move the camera shots into Lockbox: $e';
+    } finally {
+      _sweeping = false;
     }
   }
 
@@ -136,7 +215,6 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       notice.value = 'Couldn\'t open the camera: $e';
       return;
     }
-    chooseCapture.value = false;
     if (c == null) return; // cancelled
     await _sendIn([c.file],
         deleteOriginals: true,
@@ -149,11 +227,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _sendIn(List<PickedFile> files,
+  /// Adds [files] to Unsorted (unlocked) or the inbox (locked). Returns the
+  /// result, or null if they were queued for later.
+  Future<ImportResult?> _sendIn(List<PickedFile> files,
       {required bool deleteOriginals, required String what, String? keptNote}) async {
     if (_sending) {
       _waiting.addAll(files);
-      return;
+      return null;
     }
     _sending = true;
     try {
@@ -161,16 +241,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         final unsorted = vault.topFolderNamed('Unsorted');
         final r = await importFiles(files,
             deleteOriginals: deleteOriginals, autoTag: false, intoFolder: unsorted.id);
-        if (!isUnlocked) return;
+        if (!isUnlocked) return r;
         setQuery(LibraryQuery(sort: query.sort, descending: query.descending, folderId: unsorted.id));
         notice.value = _summary('Added ${r.added} to Unsorted', r, keptNote);
-        return;
+        return r;
       }
       final dir = vaultDir;
       if (dir == null || !inboxAvailable(dir)) {
         _waiting.addAll(files);
         notice.value = '$what will be added when you unlock Lockbox.';
-        return;
+        return null;
       }
       task.value = TaskProgress('Encrypting into Lockbox…', total: files.length);
       final r = await Importer.toInbox(dir).run(files,
@@ -184,8 +264,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           : '${r.added == 1 ? what : '${r.added} files'} encrypted into Lockbox. '
               '${waiting == 1 ? 'It' : 'They'} will be in Unsorted when you unlock';
       notice.value = _summary(head, r, keptNote);
+      return r;
     } catch (e) {
       notice.value = 'Couldn\'t add to Lockbox: $e';
+      return null;
     } finally {
       task.value = null;
       _sending = false;
@@ -224,6 +306,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       await _sendIn(files, deleteOriginals: true, what: '${files.length} files');
     }
     await addSharedFiles();
+    await sweepCamera();
   }
 
   /// Windows: small unencrypted settings file (vault folder, update check).
@@ -388,7 +471,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     phase = Phase.unlocked;
     notifyListeners();
     notice.value = null;
-    chooseCapture.value = false;
+    cameraSetup.value = false;
     // Files sent while locked join the vault; pending shares are added.
     unawaited(_afterUnlock(v));
   }
@@ -453,6 +536,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
       _leftScreen();
     }
+    // Back from the camera opened by the widget.
+    if (state == AppLifecycleState.resumed) unawaited(sweepCamera());
   }
 
   // ----------------------------------------------------------- library

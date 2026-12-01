@@ -30,7 +30,7 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
     // Just took a photo / shared a file: keep the keyboard out of the way
     // of the message and "Take another" buttons. Tapping the box opens it.
     final app = context.read<AppState>();
-    if (app.notice.value != null || app.chooseCapture.value) return;
+    if (app.notice.value != null || app.cameraSetup.value) return;
     _passFocus.requestFocus();
     Future<void>.delayed(const Duration(milliseconds: 200), () {
       if (mounted && _passFocus.hasFocus) {
@@ -149,7 +149,7 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
                     obscureText: _obscure,
                     // Not when just sent something in: the keyboard would
                     // cover the "Another photo" buttons.
-                    autofocus: app.notice.value == null && !app.chooseCapture.value,
+                    autofocus: app.notice.value == null && !app.cameraSetup.value,
                     enabled: !_busy,
                     onChanged: (_) => setState(() {}),
                     onSubmitted: (_) => widget.setup ? null : _unlock(),

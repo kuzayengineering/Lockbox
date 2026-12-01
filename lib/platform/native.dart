@@ -98,6 +98,48 @@ class Native {
         elsewhere: true);
   }
 
+  // ---- camera widget (normal camera, then move the shots in)
+
+  /// Whether Lockbox may see photos and videos; with [ask], asks Android.
+  static Future<bool> mediaAccess({bool ask = false}) async =>
+      isAndroid && (await _ch.invokeMethod<bool>('mediaAccess', ask) ?? false);
+
+  /// Whether gallery deletions skip the confirmation ("Media management").
+  static Future<bool> canManageMedia() async =>
+      isAndroid && (await _ch.invokeMethod<bool>('canManageMedia') ?? false);
+
+  static Future<void> openManageMediaSettings() =>
+      isAndroid ? _ch.invokeMethod('openManageMediaSettings') : Future.value();
+
+  /// Opens the phone's normal camera app and starts a camera session.
+  static Future<void> openCamera() => _ch.invokeMethod('openCamera');
+
+  /// Photos/videos taken since the camera session started.
+  static Future<List<PickedFile>> cameraShots() async {
+    if (!isAndroid) return const [];
+    final list = await _ch.invokeListMethod<Map>('cameraShots') ?? const [];
+    return [
+      for (final m in list)
+        PickedFile(
+          name: m['name'] as String,
+          size: (m['size'] as num?)?.toInt(),
+          mime: m['mime'] as String?,
+          uri: m['uri'] as String,
+          originalLocation: m['relativePath'] as String?,
+          modified: m['modified'] == null
+              ? null
+              : DateTime.fromMillisecondsSinceEpoch((m['modified'] as num).toInt()),
+        )
+    ];
+  }
+
+  static Future<void> endCameraSession() =>
+      isAndroid ? _ch.invokeMethod('endCameraSession') : Future.value();
+
+  /// Deletes gallery items for good. False if the person said no.
+  static Future<bool> deleteMedia(List<String> uris) async =>
+      isAndroid && (await _ch.invokeMethod<bool>('deleteMedia', {'uris': uris}) ?? false);
+
   /// Camera files left in Lockbox's private storage (Lockbox was closed
   /// while the camera was open).
   static Future<List<PickedFile>> leftoverCaptures() async {
