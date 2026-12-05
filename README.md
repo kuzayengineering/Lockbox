@@ -39,8 +39,8 @@ there are no accounts or cloud servers.
   beside it), and choose what's shown: file name, length, frame rate, tags,
   file size, date taken, HDR badge. In the grid, names and tags appear on the
   thumbnails at 3 or fewer per row.
-- Views are remembered **per folder**: changing the view inside a folder saves
-  it for that folder only; changing it in Library sets the default (also in
+- Views are remembered **per folder** (layout, details, zoom and **sort
+  order**): changing them inside a folder saves them for that folder only; changing it in Library sets the default (also in
   *Settings › Default view*).
 
 **Playback (Google Photos style)**

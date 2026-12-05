@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockbox/core/crypto.dart';
+import 'package:lockbox/core/library_query.dart';
 import 'package:lockbox/core/models.dart';
 import 'package:lockbox/core/vault.dart';
 import 'package:lockbox/state/app_state.dart';
@@ -78,6 +79,52 @@ void main() {
       await app.updateView((x) => x.mode = ViewMode.details);
       app.vault.deleteFolder(work.id);
       expect(app.settings.folderViews.containsKey(work.id), isFalse);
+      await app.lock();
+    });
+  });
+
+  testWidgets('each folder keeps its sort order and zoom', (tester) async {
+    await tester.runAsync(() async {
+      final dir = p.join(tmp.path, 'sort');
+      final v = await Vault.create(dir, 'pw', params: KdfParams.testing);
+      final work = v.createFolder('Work');
+      final home = v.createFolder('Home');
+      await v.save();
+      await v.lock();
+      final app = AppState()..vaultDir = dir;
+      await app.unlock('pw');
+
+      // Work: sort by name, A to Z, and zoom to 2 per row.
+      app.setQuery(app.query.copyWith(folderId: work.id));
+      app.setQuery(app.query.copyWith(sort: SortField.name, descending: false));
+      await app.updateView((x) => x.columns = 2);
+
+      // Home and the Library keep the default (date taken, newest first).
+      app.setQuery(app.query.copyWith(folderId: home.id));
+      expect(app.query.sort, SortField.dateTaken);
+      expect(app.query.descending, isTrue);
+      app.setQuery(app.query.copyWith(folderId: null));
+      expect(app.query.sort, SortField.dateTaken);
+
+      // Library sorted by size: that's the Library's own.
+      app.setQuery(app.query.copyWith(sort: SortField.size));
+
+      // After locking and unlocking, each place is as it was left.
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await app.lock();
+      await app.unlock('pw');
+      expect(app.query.sort, SortField.size, reason: 'Library');
+      app.setQuery(app.query.copyWith(folderId: work.id));
+      expect(app.query.sort, SortField.name);
+      expect(app.query.descending, isFalse);
+      expect(app.currentView.columns, 2);
+      app.setQuery(app.query.copyWith(folderId: home.id));
+      expect(app.query.sort, SortField.size, reason: 'Home follows the Library default');
+
+      // From the Folders page too.
+      app.showFolders();
+      app.openFolderFromFolders(work.id);
+      expect(app.query.sort, SortField.name);
       await app.lock();
     });
   });

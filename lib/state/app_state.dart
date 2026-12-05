@@ -465,6 +465,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final start = v.data.settings.startFolderId;
     final startExists = start != null && v.data.folders.any((f) => f.id == start);
     query = LibraryQuery(sort: SortField.dateTaken, folderId: startExists ? start : null);
+    query = _sortedAsSaved(query);
     showingFolders = start == kStartFoldersPage;
     openedFromFolders = false;
     _invalidate();
@@ -583,7 +584,32 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     openedFromFolders = true;
   }
 
+  /// The view (layout, zoom, sort) of [folderId]: its own, else the default.
+  ViewPrefs viewFor(String? folderId) =>
+      (folderId == null ? null : settings.folderViews[folderId]) ?? settings.defaultView;
+
+  /// [q] sorted the way its folder (or the Library) was last sorted.
+  LibraryQuery _sortedAsSaved(LibraryQuery q) {
+    final v = viewFor(q.folderId);
+    final field = SortField.values.where((f) => f.name == v.sort).firstOrNull ?? SortField.dateTaken;
+    return q.copyWith(sort: field, descending: v.descending);
+  }
+
   void setQuery(LibraryQuery q) {
+    if (q.folderId != query.folderId || showingFolders) {
+      // Entering a folder (or the Library): sort it the way it was left.
+      if (isUnlocked) q = _sortedAsSaved(q);
+    } else if (isUnlocked && (q.sort != query.sort || q.descending != query.descending)) {
+      // Sort changed here: remember it for this folder (or the Library).
+      final id = q.folderId;
+      final v = id == null
+          ? settings.defaultView
+          : (settings.folderViews[id] ??= settings.defaultView.copy());
+      v
+        ..sort = q.sort.name
+        ..descending = q.descending;
+      unawaited(vault.save());
+    }
     if (q.folderId != query.folderId) openedFromFolders = false;
     showingFolders = false;
     query = q;
@@ -1159,6 +1185,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final id = query.folderId;
     if (id == null) return;
     settings.folderViews.remove(id);
+    query = _sortedAsSaved(query);
     await changed();
   }
 

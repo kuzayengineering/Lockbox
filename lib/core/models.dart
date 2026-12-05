@@ -381,25 +381,37 @@ enum ViewField {
   final String label;
 }
 
-/// How the gallery is laid out: grid or details list, how many per row,
-/// and which details are shown.
+/// How the gallery is laid out and sorted: grid or details list, how many
+/// per row, which details are shown, and the sort order.
 class ViewPrefs {
-  ViewPrefs({this.mode = ViewMode.grid, int columns = 4, Set<ViewField>? show})
-      : columns = columns.clamp(1, 6),
+  ViewPrefs({
+    this.mode = ViewMode.grid,
+    int columns = 4,
+    Set<ViewField>? show,
+    this.sort = 'dateTaken',
+    this.descending = true,
+  })  : columns = columns.clamp(1, 6),
         show = show ?? {ViewField.length, ViewField.fps, ViewField.hdr};
 
   ViewMode mode;
   int columns;
   Set<ViewField> show;
 
+  /// Sort field (a SortField name, see library_query.dart) and direction.
+  String sort;
+  bool descending;
+
   bool shows(ViewField f) => show.contains(f);
 
-  ViewPrefs copy() => ViewPrefs(mode: mode, columns: columns, show: {...show});
+  ViewPrefs copy() => ViewPrefs(
+      mode: mode, columns: columns, show: {...show}, sort: sort, descending: descending);
 
   Map<String, dynamic> toJson() => {
         'mode': mode.name,
         'cols': columns,
         'show': [for (final f in show) f.name],
+        'sort': sort,
+        'desc': descending,
       };
 
   factory ViewPrefs.fromJson(Map<String, dynamic> j) => ViewPrefs(
@@ -412,5 +424,7 @@ class ViewPrefs {
                     if (f.name == n) f
               }
             : null,
+        sort: (j['sort'] as String?) ?? 'dateTaken',
+        descending: (j['desc'] as bool?) ?? true,
       );
 }
