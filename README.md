@@ -31,8 +31,9 @@ there are no accounts or cloud servers.
 - Search across names, tags and notes.
 - Photo grid grouped by day or month. Pinch to change the grid size.
 - **Folders page**: all your folders as a grid of square covers (the newest
-  photo or video in each). It can be the first screen after unlocking
-  (*Settings › Start screen*).
+  photo or video in each). Pinch for 2–4 per row; sort by *Recently added
+  to* (default), *Name* or *Most items*. It can be the first screen after
+  unlocking (*Settings › Start screen*).
 - Long lists get a Google Photos–style handle on the right while scrolling:
   drag it to jump through the list, with a bubble showing the date.
 - **View** button: Grid or Details (thumbnail with name, tags and details

@@ -181,6 +181,16 @@ class Tag {
 }
 
 /// User preferences stored inside the encrypted index.
+/// Order of the Folders page.
+enum FolderSort {
+  recent('Recently added to'),
+  name('Name'),
+  items('Most items');
+
+  const FolderSort(this.label);
+  final String label;
+}
+
 /// [VaultSettings.startFolderId] value meaning "open the Folders page".
 const kStartFoldersPage = '@folders';
 
@@ -199,10 +209,13 @@ class VaultSettings {
     this.hdrScanVersion = 0,
     this.saveFramesAsHeif = false,
     this.startFolderId,
+    int foldersColumns = 2,
+    this.foldersSort = FolderSort.recent,
     this.tagsInFiles = true,
     ViewPrefs? defaultView,
     Map<String, ViewPrefs>? folderViews,
-  })  : defaultView = defaultView ?? ViewPrefs(columns: gridColumns),
+  })  : foldersColumns = foldersColumns.clamp(2, 4),
+        defaultView = defaultView ?? ViewPrefs(columns: gridColumns),
         folderViews = folderViews ?? {};
 
   /// How the gallery looks when a folder has no view of its own.
@@ -246,6 +259,10 @@ class VaultSettings {
   /// [kStartFoldersPage] = the Folders page).
   String? startFolderId;
 
+  /// Folders page: folders per row (2–4) and order.
+  int foldersColumns;
+  FolderSort foldersSort;
+
   /// Write a file's tags into its own metadata when restoring it (photos
   /// and videos), so they come back if the file is added again.
   bool tagsInFiles;
@@ -264,6 +281,8 @@ class VaultSettings {
         'hdrScan': hdrScanVersion,
         'frameHeif': saveFramesAsHeif,
         if (startFolderId != null) 'startFolder': startFolderId,
+        'foldersCols': foldersColumns,
+        'foldersSort': foldersSort.name,
         'tagsInFiles': tagsInFiles,
         'view': defaultView.toJson(),
         if (folderViews.isNotEmpty)
@@ -284,6 +303,9 @@ class VaultSettings {
         hdrScanVersion: (j?['hdrScan'] as int?) ?? 0,
         saveFramesAsHeif: (j?['frameHeif'] as bool?) ?? false,
         startFolderId: j?['startFolder'] as String?,
+        foldersColumns: (j?['foldersCols'] as int?) ?? 2,
+        foldersSort: FolderSort.values.where((f) => f.name == j?['foldersSort']).firstOrNull ??
+            FolderSort.recent,
         tagsInFiles: (j?['tagsInFiles'] as bool?) ?? true,
         defaultView: j?['view'] is Map
             ? ViewPrefs.fromJson((j!['view'] as Map).cast<String, dynamic>())

@@ -45,16 +45,59 @@ Future<void> newFolder(BuildContext context, AppState app, {String? parentId}) a
 }
 
 /// Grid of square folder covers (newest photo or video in each folder).
-class FoldersPage extends StatelessWidget {
+/// Pinch to show 2–4 per row; the order is chosen in the top bar.
+class FoldersPage extends StatefulWidget {
   const FoldersPage({super.key});
+
+  @override
+  State<FoldersPage> createState() => _FoldersPageState();
+}
+
+class _FoldersPageState extends State<FoldersPage> {
+  final _pointers = <int, Offset>{};
+  double? _pinchStart;
+  int _pinchCols = 2;
+
+  double _spread() {
+    final pts = _pointers.values.toList();
+    return (pts[0] - pts[1]).distance;
+  }
+
+  void _move(PointerMoveEvent e, AppState app) {
+    _pointers[e.pointer] = e.position;
+    if (_pointers.length != 2) return;
+    if (_pinchStart == null) {
+      _pinchStart = _spread();
+      _pinchCols = app.settings.foldersColumns;
+      return;
+    }
+    final ratio = _spread() / _pinchStart!;
+    var cols = _pinchCols;
+    if (ratio > 1.3) cols = _pinchCols - 1;
+    if (ratio > 1.8) cols = _pinchCols - 2;
+    if (ratio < 0.75) cols = _pinchCols + 1;
+    if (ratio < 0.5) cols = _pinchCols + 2;
+    cols = cols.clamp(2, 4);
+    if (cols != app.settings.foldersColumns) {
+      app.settings.foldersColumns = cols;
+      app.changed(save: false);
+    }
+  }
+
+  void _end(int id, AppState app) {
+    _pointers.remove(id);
+    if (_pinchStart != null && _pointers.length < 2) {
+      _pinchStart = null;
+      app.changed();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     if (!app.isUnlocked) return const SizedBox.shrink();
     final data = app.vault.data;
-    final rows = folderRows(data.folders);
-    if (rows.isEmpty) {
+    if (data.folders.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
@@ -69,10 +112,12 @@ class FoldersPage extends StatelessWidget {
       );
     }
 
-    // Item count and cover (newest item) per folder, sub-folders included.
+    // Per folder (sub-folders included): item count, cover (newest item)
+    // and when something was last added.
     final byId = app.foldersById;
     final counts = <String, int>{};
     final covers = <String, MediaItem>{};
+    final lastAdded = <String, DateTime>{};
     for (final i in data.items) {
       var id = i.folderId;
       var guard = 0;
@@ -80,47 +125,86 @@ class FoldersPage extends StatelessWidget {
         counts[id] = (counts[id] ?? 0) + 1;
         final c = covers[id];
         if (c == null || _coverRank(i, c)) covers[id] = i;
+        final l = lastAdded[id];
+        if (l == null || i.addedAt.isAfter(l)) lastAdded[id] = i.addedAt;
         id = byId[id]?.parentId;
       }
     }
+    final folders = sortFolders(data.folders, app.settings.foldersSort,
+        counts: counts, lastAdded: lastAdded);
 
-    return LayoutBuilder(builder: (context, box) {
-      final cols = (box.maxWidth / 190).floor().clamp(2, 8);
-      return GridView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: cols,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 14,
-          // square picture + two lines of text
-          childAspectRatio: 1 / 1.32,
-        ),
-        itemCount: rows.length,
-        itemBuilder: (context, n) {
-          final (f, _) = rows[n];
-          final parent = f.parentId == null ? null : byId[f.parentId];
-          return _FolderTile(
-            folder: f,
-            parentName: parent?.name,
-            count: counts[f.id] ?? 0,
-            cover: covers[f.id],
-          );
-        },
-      );
-    });
-  }
-
-  /// Photos and videos make better covers than audio or documents; among
-  /// equals, the newest wins.
-  static bool _coverRank(MediaItem a, MediaItem current) {
-    int score(MediaItem i) => (i.kind == MediaKind.photo || i.kind == MediaKind.video) ? 1 : 0;
-    if (score(a) != score(current)) return score(a) > score(current);
-    return a.mediaDate.isAfter(current.mediaDate);
+    final cols = app.settings.foldersColumns;
+    final gap = cols >= 4 ? 8.0 : 12.0;
+    return Listener(
+      onPointerDown: (e) => _pointers[e.pointer] = e.position,
+      onPointerMove: (e) => _move(e, app),
+      onPointerUp: (e) => _end(e.pointer, app),
+      onPointerCancel: (e) => _end(e.pointer, app),
+      child: LayoutBuilder(builder: (context, box) {
+        final tile = (box.maxWidth - 24 - gap * (cols - 1)) / cols;
+        final textScale = MediaQuery.textScalerOf(context).scale(1);
+        return GridView.builder(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: cols,
+            crossAxisSpacing: gap,
+            mainAxisSpacing: gap + 2,
+            // square picture + name + count
+            mainAxisExtent: tile + 6 + 40 * textScale,
+          ),
+          itemCount: folders.length,
+          itemBuilder: (context, n) {
+            final f = folders[n];
+            final parent = f.parentId == null ? null : byId[f.parentId];
+            return _FolderTile(
+              folder: f,
+              parentName: parent?.name,
+              count: counts[f.id] ?? 0,
+              cover: covers[f.id],
+              small: cols >= 4,
+            );
+          },
+        );
+      }),
+    );
   }
 }
 
+/// Folders in the Folders page order. Empty folders come last when sorting
+/// by "recently added to"; ties go by name.
+List<Folder> sortFolders(List<Folder> folders, FolderSort sort,
+    {required Map<String, int> counts, required Map<String, DateTime> lastAdded}) {
+  int byName(Folder a, Folder b) => a.name.toLowerCase().compareTo(b.name.toLowerCase());
+  final out = [...folders];
+  out.sort((a, b) {
+    switch (sort) {
+      case FolderSort.recent:
+        final la = lastAdded[a.id], lb = lastAdded[b.id];
+        if (la != null && lb != null && la != lb) return lb.compareTo(la);
+        if ((la == null) != (lb == null)) return la == null ? 1 : -1;
+      case FolderSort.items:
+        final c = (counts[b.id] ?? 0).compareTo(counts[a.id] ?? 0);
+        if (c != 0) return c;
+      case FolderSort.name:
+        break;
+    }
+    return byName(a, b);
+  });
+  return out;
+}
+
+/// Photos and videos make better covers than audio or documents; among
+/// equals, the newest wins.
+bool _coverRank(MediaItem a, MediaItem current) {
+  int score(MediaItem i) => (i.kind == MediaKind.photo || i.kind == MediaKind.video) ? 1 : 0;
+  if (score(a) != score(current)) return score(a) > score(current);
+  return a.mediaDate.isAfter(current.mediaDate);
+}
+
 class _FolderTile extends StatelessWidget {
-  const _FolderTile({required this.folder, required this.count, this.cover, this.parentName});
+  const _FolderTile(
+      {required this.folder, required this.count, this.cover, this.parentName, this.small = false});
+  final bool small;
   final Folder folder;
   final int count;
   final MediaItem? cover;
@@ -166,7 +250,7 @@ class _FolderTile extends StatelessWidget {
         AspectRatio(
           aspectRatio: 1,
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(small ? 10 : 14),
             child: hasPicture
                 ? MediaThumb(cover!)
                 : Container(
@@ -174,7 +258,7 @@ class _FolderTile extends StatelessWidget {
                     alignment: Alignment.center,
                     child: Icon(
                         cover == null ? Icons.folder_outlined : itemIcon(cover!),
-                        size: 48,
+                        size: small ? 32 : 48,
                         color: scheme.primary),
                   ),
           ),
@@ -183,13 +267,14 @@ class _FolderTile extends StatelessWidget {
         Text(folder.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleSmall),
+            style: small ? theme.textTheme.labelMedium : theme.textTheme.titleSmall),
         Text(
           [if (parentName != null) 'in $parentName', '$count item${count == 1 ? '' : 's'}']
               .join(' · '),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          style: theme.textTheme.bodySmall
+              ?.copyWith(color: scheme.onSurfaceVariant, fontSize: small ? 11 : null),
         ),
       ]),
     );

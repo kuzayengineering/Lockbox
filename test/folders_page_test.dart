@@ -9,6 +9,7 @@ import 'package:lockbox/core/crypto.dart';
 import 'package:lockbox/core/models.dart';
 import 'package:lockbox/core/vault.dart';
 import 'package:lockbox/state/app_state.dart';
+import 'package:lockbox/ui/folders_page.dart';
 import 'package:lockbox/ui/library_screen.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
@@ -41,6 +42,8 @@ void main() {
     await v.lock();
     app = AppState()..vaultDir = dir;
     await app.unlock('pw');
+    // Let the one-time inbox set-up after unlocking finish.
+    await Future<void>.delayed(const Duration(milliseconds: 300));
     return app;
   }
 
@@ -49,6 +52,51 @@ void main() {
         value: app, child: const MaterialApp(home: LibraryScreen())));
     await tester.pump();
   }
+
+  test('folder order: recently added to (default), name, most items', () {
+    final a = Folder(id: 'a', name: 'Alpha'), b = Folder(id: 'b', name: 'beta'),
+        c = Folder(id: 'c', name: 'Charlie'), empty = Folder(id: 'e', name: 'Aardvark');
+    final counts = {'a': 5, 'b': 9, 'c': 1};
+    final last = {'a': DateTime(2026, 1, 1), 'b': DateTime(2026, 3, 1), 'c': DateTime(2026, 6, 1)};
+    List<String> order(FolderSort s) =>
+        [for (final f in sortFolders([a, b, c, empty], s, counts: counts, lastAdded: last)) f.name];
+    expect(VaultSettings().foldersSort, FolderSort.recent, reason: 'default');
+    expect(order(FolderSort.recent), ['Charlie', 'beta', 'Alpha', 'Aardvark']);
+    expect(order(FolderSort.name), ['Aardvark', 'Alpha', 'beta', 'Charlie']);
+    expect(order(FolderSort.items), ['beta', 'Alpha', 'Charlie', 'Aardvark']);
+  });
+
+  testWidgets('Folders page: pinch for 2–4 per row, remembered', (tester) async {
+    late AppState app;
+    await tester.runAsync(() async => app = await vaultWith(3, startOnFolders: true));
+    await show(tester, app);
+    expect(app.settings.foldersColumns, 2, reason: 'default');
+    final centre = tester.getCenter(find.byType(GridView));
+    Future<void> pinch(double from, double to) async {
+      final g1 = await tester.startGesture(centre - Offset(from, 0));
+      final g2 = await tester.startGesture(centre + Offset(from, 0));
+      for (var i = 1; i <= 5; i++) {
+        final d = from + (to - from) * i / 5;
+        await g1.moveTo(centre - Offset(d, 0));
+        await g2.moveTo(centre + Offset(d, 0));
+        await tester.pump();
+      }
+      await g1.up();
+      await g2.up();
+      await tester.pump();
+    }
+
+    await pinch(150, 40); // pinch in: smaller, more per row
+    expect(app.settings.foldersColumns, 4);
+    await pinch(40, 200); // pinch out: bigger
+    expect(app.settings.foldersColumns, 2);
+    await pinch(150, 100);
+    expect(app.settings.foldersColumns, 3);
+
+    // Saved with the library's settings.
+    expect(VaultSettings.fromJson(app.settings.toJson()).foldersColumns, 3, reason: 'remembered');
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('Folders page as start screen; open a folder and come back', (tester) async {
     late AppState app;
@@ -60,7 +108,7 @@ void main() {
     expect(find.text('in Family · 0 items'), findsOneWidget);
     expect(find.text('5 items'), findsOneWidget); // Family
 
-    await tester.tap(find.text('Work'));
+    await tester.tap(find.text('Family'));
     await tester.pump();
     expect(app.showingFolders, isFalse);
     expect(app.query.folderId, isNotNull);
@@ -69,7 +117,7 @@ void main() {
     await tester.tap(find.byTooltip('Folders'));
     await tester.pump();
     expect(app.showingFolders, isTrue);
-    await tester.tap(find.text('Work'));
+    await tester.tap(find.text('Family'));
     await tester.pump();
     final handled = await tester.binding.handlePopRoute();
     await tester.pump();

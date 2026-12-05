@@ -150,6 +150,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
   PreferredSizeWidget _foldersBar(AppState app) => AppBar(
         title: const Text('Folders'),
         actions: [
+          PopupMenuButton<Object>(
+            tooltip: 'Sort and size',
+            icon: const Icon(Icons.sort),
+            itemBuilder: (_) => [
+              for (final f in FolderSort.values)
+                CheckedPopupMenuItem(value: f, checked: app.settings.foldersSort == f, child: Text(f.label)),
+              const PopupMenuDivider(),
+              for (var c = 2; c <= 4; c++)
+                CheckedPopupMenuItem(
+                    value: c, checked: app.settings.foldersColumns == c, child: Text('$c per row')),
+            ],
+            onSelected: (v) => app.updateSettings((s) {
+              if (v is FolderSort) s.foldersSort = v;
+              if (v is int) s.foldersColumns = v;
+            }),
+          ),
           PopupMenuButton<String>(
             onSelected: (v) {
               switch (v) {
