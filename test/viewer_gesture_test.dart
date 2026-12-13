@@ -255,6 +255,42 @@ void main() {
     });
   });
 
+  testWidgets('leaving Lockbox wipes a half-typed passcode', (tester) async {
+    await tester.runAsync(() async {
+      final dir = p.join(tmp.path, 'wipe');
+      final v = await Vault.create(dir, 'pw', params: KdfParams.testing);
+      await v.lock();
+      app = AppState()..vaultDir = dir;
+    });
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+        value: app, child: const MaterialApp(home: LockScreen(setup: false))));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'my-secr');
+    await tester.tap(find.byIcon(Icons.visibility)); // show the passcode
+    await tester.pump();
+    EditableText field() => tester.widget<EditableText>(find.byType(EditableText));
+    expect(field().controller.text, 'my-secr');
+    expect(field().obscureText, isFalse);
+
+    // Home button / switching apps, then back.
+    for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused,
+        AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+      await tester.pump();
+    }
+    expect(field().controller.text, isEmpty);
+    expect(field().obscureText, isTrue, reason: 'hidden again');
+
+    // Pulling down the notification shade (inactive only) keeps it.
+    await tester.enterText(find.byType(TextField), 'abc');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(field().controller.text, 'abc');
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
   testWidgets('lock screen focuses the passcode box (keyboard opens)', (tester) async {
     await tester.runAsync(() async {
       final dir = p.join(tmp.path, 'lv');

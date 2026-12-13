@@ -41,7 +41,23 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Leaving Lockbox (home, recent apps, another app, screen off, window
+    // minimised) wipes anything typed so far: a half-typed passcode must
+    // never be waiting when someone else opens the app.
+    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
+      _clearTyped();
+    }
     if (state == AppLifecycleState.resumed) _focusPasscode();
+  }
+
+  void _clearTyped() {
+    if (!mounted) return;
+    _pass.clear();
+    _confirm.clear();
+    setState(() {
+      _obscure = true;
+      _error = null;
+    });
   }
 
   @override
