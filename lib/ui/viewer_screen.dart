@@ -980,6 +980,16 @@ class _PlaybackBarState extends State<_PlaybackBar> {
         child: child,
       );
 
+  /// Jumps [seconds] back (negative) or forward, within the video.
+  void _skip(int seconds) {
+    final player = context.read<AppState>().player;
+    final s = player.state.value;
+    var to = s.position + Duration(seconds: seconds);
+    if (to < Duration.zero) to = Duration.zero;
+    if (s.duration > Duration.zero && to > s.duration) to = s.duration;
+    player.seek(to);
+  }
+
   Future<void> _saveFrame(Duration at) async {
     if (_saving) return;
     final app = context.read<AppState>();
@@ -1072,8 +1082,10 @@ class _PlaybackBarState extends State<_PlaybackBar> {
               ),
               Text(formatDuration(s.duration), style: white),
             ]),
-            // Row 2: buttons. Play/pause stays fixed in the centre; the frame
-            // and camera buttons have fixed slots and only appear when paused.
+            // Row 2: buttons. Play/pause stays fixed in the centre. Beside it:
+            // back/forward 10 s while playing, previous/next frame when
+            // paused (same spots, so nothing shifts). The camera button has
+            // a fixed slot and only appears when paused.
             Row(children: [
               Expanded(
                 child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
@@ -1095,9 +1107,10 @@ class _PlaybackBarState extends State<_PlaybackBar> {
                     ),
                   ),
                   if (isVideo)
-                    _slot(!s.playing,
-                        btn(Icons.skip_previous_outlined, 'Previous frame',
-                            () => player.stepFrame(-1, widget.item.fps))),
+                    s.playing
+                        ? btn(Icons.replay_10, 'Back 10 seconds', () => _skip(-10), size: 32)
+                        : btn(Icons.skip_previous_outlined, 'Previous frame',
+                            () => player.stepFrame(-1, widget.item.fps)),
                 ]),
               ),
               btn(s.playing ? Icons.pause_circle_filled : Icons.play_circle_filled,
@@ -1106,9 +1119,10 @@ class _PlaybackBarState extends State<_PlaybackBar> {
               Expanded(
                 child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
                   if (isVideo)
-                    _slot(!s.playing,
-                        btn(Icons.skip_next_outlined, 'Next frame',
-                            () => player.stepFrame(1, widget.item.fps))),
+                    s.playing
+                        ? btn(Icons.forward_10, 'Forward 10 seconds', () => _skip(10), size: 32)
+                        : btn(Icons.skip_next_outlined, 'Next frame',
+                            () => player.stepFrame(1, widget.item.fps)),
                   if (isVideo)
                     _slot(
                       !s.playing,

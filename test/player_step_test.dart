@@ -24,9 +24,10 @@ class FakePlayer extends MediaPlayer {
   @override
   Future<void> open(MediaItem item, {bool autoplay = true, bool loop = false, bool muted = false}) async {}
   @override
-  Future<void> play() async {}
+  Future<void> play() async => _state.value = _state.value.copyWith(playing: true);
   @override
-  Future<void> pause() async {}
+  Future<void> pause() async => _state.value = _state.value.copyWith(playing: false);
+  void setState(PlaybackState s) => _state.value = s;
   @override
   Future<void> setSpeed(double speed) async {}
   @override

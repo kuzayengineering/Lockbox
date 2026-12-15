@@ -47,8 +47,9 @@ there are no accounts or cloud servers.
 **Playback (Google Photos style)**
 - Swipe left and right between items. Swipe down to close, swipe up for info.
 - Photos: pinch or double-tap to zoom.
-- Videos play automatically, with a scrub bar, play/pause, ±10 s on double-tap
-  at the sides, **previous/next frame** buttons, speed control from 0.25× to 2×,
+- Videos play automatically, with a scrub bar, play/pause, **back/forward
+  10 s** buttons beside play/pause while playing (and ±10 s on double-tap at
+  the sides), **previous/next frame** buttons when paused, speed control from 0.25× to 2×,
   loop and mute.
 - **HDR10, HLG and Dolby Vision** play in true HDR on Android at full frame
   rate (60 fps and higher) using Android's own ExoPlayer and the phone's

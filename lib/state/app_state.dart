@@ -501,6 +501,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   bool get hasPlayer => _player != null;
 
+  /// Tests: use [p] as the video/audio player.
+  @visibleForTesting
+  set debugPlayer(MediaPlayer p) => _player = p;
+
   /// The shared video/audio player (created on first use).
   MediaPlayer get player =>
       _player ??= MediaPlayer.create(vault, server: _server);
