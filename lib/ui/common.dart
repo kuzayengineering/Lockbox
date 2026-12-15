@@ -149,26 +149,32 @@ Preview previewOf(MediaItem i) {
 
 /// Small rounded label shown on thumbnails ("HDR", "60", "1:23").
 class Badge2 extends StatelessWidget {
-  const Badge2(this.text, {super.key, this.icon});
+  const Badge2(this.text, {super.key, this.icon, this.compact = false});
   final String text;
   final IconData? icon;
 
+  /// Smaller, for zoomed-out grids (5–6 per row).
+  final bool compact;
+
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+        padding: compact
+            ? const EdgeInsets.symmetric(horizontal: 3, vertical: 0.5)
+            : const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
         decoration: BoxDecoration(
           color: Colors.black.withValues(alpha: 0.55),
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: BorderRadius.circular(compact ? 3 : 4),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (icon != null) Icon(icon, size: 12, color: Colors.white),
           if (icon != null && text.isNotEmpty) const SizedBox(width: 2),
           if (text.isNotEmpty)
             Text(text,
-                style: const TextStyle(
+                style: TextStyle(
                     color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600)),
+                    fontSize: compact ? 8.5 : 11,
+                    height: compact ? 1.2 : null,
+                    fontWeight: FontWeight.w700)),
         ]),
       );
 }

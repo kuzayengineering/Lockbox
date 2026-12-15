@@ -644,11 +644,14 @@ class _Tile extends StatelessWidget {
 
     final hdr = view.shows(ViewField.hdr) ? _hdrBadge(item) : null;
     final fps = view.shows(ViewField.fps) && item.isHighFrameRate;
-    final badges = small ? const <Widget>[] : <Widget>[
-      if (hdr != null) Badge2(hdr),
-      if (hdr != null && fps) const SizedBox(width: 3),
-      if (fps) Badge2('${item.fps!.round()}'),
-      if (item.kind == MediaKind.file && item.thumbId != null)
+    final res = view.shows(ViewField.res) ? item.resolutionBadge : null;
+    // 4K/8K and HDR show at every size (small when zoomed out); frame rate
+    // and file type only when there's room.
+    final badges = <Widget>[
+      if (res != null) Badge2(res, compact: small),
+      if (hdr != null) Badge2(hdr, compact: small),
+      if (fps && !small) Badge2('${item.fps!.round()}'),
+      if (!small && item.kind == MediaKind.file && item.thumbId != null)
         Badge2(item.extension.toUpperCase(), icon: itemIcon(item)),
     ];
     const heart = Icon(Icons.favorite, size: 16, color: Colors.white, shadows: _tileShadow);
@@ -718,7 +721,7 @@ class _Tile extends StatelessWidget {
                 if (badges.isNotEmpty || item.favorite)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 3),
-                    child: Row(children: [
+                    child: Row(spacing: 3, children: [
                       if (item.favorite) heart,
                       const Spacer(),
                       ...badges,
@@ -743,10 +746,14 @@ class _Tile extends StatelessWidget {
               ]),
             ),
           )
-        else if (!small) ...[
+        else ...[
           if (badges.isNotEmpty)
-            Positioned(bottom: 4, right: 4, child: Row(children: badges)),
-          if (item.favorite) const Positioned(bottom: 4, left: 4, child: heart),
+            Positioned(
+              bottom: small ? 2 : 4,
+              right: small ? 2 : 4,
+              child: Row(spacing: small ? 2 : 3, children: badges),
+            ),
+          if (item.favorite && !small) const Positioned(bottom: 4, left: 4, child: heart),
         ],
         if (selecting)
           Positioned(
@@ -781,6 +788,7 @@ class _DetailRow extends StatelessWidget {
     final scheme = theme.colorScheme;
     final tags = view.shows(ViewField.tags) ? _tagText(item, app.tagsById) : '';
     final bits = _detailBits(item, view, withMedia: true);
+    final res = view.shows(ViewField.res) ? item.resolutionBadge : null;
     final hdr = view.shows(ViewField.hdr) ? _hdrBadge(item) : null;
     final isFileTile =
         (item.kind == MediaKind.file || item.kind == MediaKind.audio) && item.thumbId == null;
@@ -836,13 +844,14 @@ class _DetailRow extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w500)),
-                if (bits.isNotEmpty || hdr != null)
+                if (bits.isNotEmpty || hdr != null || res != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
                     child: Wrap(
                       spacing: 6,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        if (res != null) _SmallBadge(res, scheme),
                         if (hdr != null) _SmallBadge(hdr, scheme),
                         if (bits.isNotEmpty)
                           Text(bits.join(' · '),

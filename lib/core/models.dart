@@ -88,6 +88,15 @@ class MediaItem {
 
   bool get isHighFrameRate => (fps ?? 0) >= 50;
 
+  /// "4K" or "8K" for videos that big (by the longer side), else null.
+  String? get resolutionBadge {
+    if (kind != MediaKind.video) return null;
+    final side = [width ?? 0, height ?? 0].reduce((a, b) => a > b ? a : b);
+    if (side >= 7600) return '8K';
+    if (side >= 3800) return '4K';
+    return null;
+  }
+
   String get extension {
     final i = name.lastIndexOf('.');
     return i < 0 ? '' : name.substring(i + 1).toLowerCase();
@@ -397,7 +406,8 @@ enum ViewField {
   tags('Tags'),
   size('File size'),
   date('Date taken'),
-  hdr('HDR badge');
+  hdr('HDR badge'),
+  res('4K / 8K badge');
 
   const ViewField(this.label);
   final String label;
@@ -413,7 +423,7 @@ class ViewPrefs {
     this.sort = 'dateTaken',
     this.descending = true,
   })  : columns = columns.clamp(1, 6),
-        show = show ?? {ViewField.length, ViewField.fps, ViewField.hdr};
+        show = show ?? {ViewField.length, ViewField.fps, ViewField.hdr, ViewField.res};
 
   ViewMode mode;
   int columns;
@@ -432,6 +442,7 @@ class ViewPrefs {
         'mode': mode.name,
         'cols': columns,
         'show': [for (final f in show) f.name],
+        'showV': 2, // 2: knows about the 4K / 8K badge
         'sort': sort,
         'desc': descending,
       };
@@ -443,7 +454,9 @@ class ViewPrefs {
             ? {
                 for (final n in j['show'] as List)
                   for (final f in ViewField.values)
-                    if (f.name == n) f
+                    if (f.name == n) f,
+                // Views saved before the 4K / 8K badge existed: on by default.
+                if (((j['showV'] as int?) ?? 1) < 2) ViewField.res,
               }
             : null,
         sort: (j['sort'] as String?) ?? 'dateTaken',

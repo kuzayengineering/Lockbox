@@ -30,6 +30,9 @@ there are no accounts or cloud servers.
   HDR/HLG/Dolby Vision, 60 fps or more, length, file size, and date range.
 - Search across names, tags and notes.
 - Photo grid grouped by day or month. Pinch to change the grid size.
+- Video thumbnails show **4K / 8K** and **HDR** (HLG, HDR10, DV) badges in the
+  bottom corner, small enough to stay visible at 5–6 per row (each can be
+  turned off in the View options).
 - **Folders page**: all your folders as a grid of square covers (the newest
   photo or video in each). Pinch for 2–4 per row; sort by *Recently added
   to* (default), *Name* or *Most items*. It can be the first screen after

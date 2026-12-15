@@ -37,6 +37,25 @@ void main() {
     expect(back.folderViews['f1']!.show, {ViewField.size});
   });
 
+  test('4K / 8K badge: videos only, by the longer side', () {
+    MediaItem v(int w, int h, {MediaKind kind = MediaKind.video}) => MediaItem(
+        id: 'x', blobId: 'x', name: 'x', kind: kind, mimeType: 'video/mp4', sizeBytes: 1,
+        addedAt: DateTime(2026), width: w, height: h);
+    expect(v(3840, 2160).resolutionBadge, '4K');
+    expect(v(2160, 3840).resolutionBadge, '4K', reason: 'portrait');
+    expect(v(4096, 2160).resolutionBadge, '4K');
+    expect(v(7680, 4320).resolutionBadge, '8K');
+    expect(v(1920, 1080).resolutionBadge, isNull);
+    expect(v(4000, 3000, kind: MediaKind.photo).resolutionBadge, isNull, reason: 'photos: no');
+  });
+
+  test('views saved before the 4K / 8K badge get it switched on', () {
+    final old = ViewPrefs.fromJson({'mode': 'grid', 'cols': 4, 'show': ['length', 'hdr']});
+    expect(old.show, {ViewField.length, ViewField.hdr, ViewField.res});
+    final off = ViewPrefs(show: {ViewField.hdr});
+    expect(ViewPrefs.fromJson(off.toJson()).show, {ViewField.hdr}, reason: 'turned off stays off');
+  });
+
   testWidgets('changing the view inside a folder affects only that folder', (tester) async {
     await tester.runAsync(() async {
       final dir = p.join(tmp.path, 'v');
@@ -171,6 +190,14 @@ void main() {
     expect(find.text('Sunset walk.mp4'), findsOneWidget);
     expect(find.text('Beach'), findsOneWidget);
     expect(find.textContaining('1:15 · 60 fps · 50.0 MB'), findsOneWidget);
+    expect(find.text('HLG'), findsOneWidget);
+
+    // Zoomed out to 5 per row: the small 4K / HDR badges still show.
+    await tester.runAsync(() => app.updateView((x) {
+          x.mode = ViewMode.grid;
+          x.columns = 5;
+        }));
+    await tester.pump();
     expect(find.text('HLG'), findsOneWidget);
 
     // Grid at 4 per row: no room for names.
