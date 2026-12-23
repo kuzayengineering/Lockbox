@@ -45,6 +45,7 @@ void main() {
       await v.lock();
       app = AppState()..vaultDir = dir;
       await app.unlock('pw');
+      await app.backgroundDone();
     });
     final items = [...app.vault.data.items];
     await tester.pumpWidget(ChangeNotifierProvider.value(
@@ -149,6 +150,7 @@ void main() {
       await v.lock();
       app = AppState()..vaultDir = dir;
       await app.unlock('pw');
+      await app.backgroundDone();
     });
     final items = [...app.vault.data.items];
     await tester.pumpWidget(ChangeNotifierProvider.value(
@@ -244,12 +246,14 @@ void main() {
       await v.lock();
       app = AppState()..vaultDir = dir;
       await app.unlock('pw');
+      await app.backgroundDone();
       expect(app.query.folderId, f.id);
       // Folder deleted -> back to Library.
       app.vault.deleteFolder(f.id);
       await app.vault.save();
       await app.lock();
       await app.unlock('pw');
+      await app.backgroundDone();
       expect(app.query.folderId, isNull);
       await app.lock();
     });

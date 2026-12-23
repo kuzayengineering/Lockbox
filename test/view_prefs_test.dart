@@ -66,6 +66,7 @@ void main() {
       await v.lock();
       final app = AppState()..vaultDir = dir;
       await app.unlock('pw');
+      await app.backgroundDone();
 
       app.setQuery(app.query.copyWith(folderId: work.id));
       await app.updateView((x) => x.mode = ViewMode.details);
@@ -86,6 +87,7 @@ void main() {
       // Remembered after locking.
       await app.lock();
       await app.unlock('pw');
+      await app.backgroundDone();
       app.setQuery(app.query.copyWith(folderId: work.id));
       expect(app.currentView.mode, ViewMode.details);
 
@@ -112,6 +114,7 @@ void main() {
       await v.lock();
       final app = AppState()..vaultDir = dir;
       await app.unlock('pw');
+      await app.backgroundDone();
 
       // Work: sort by name, A to Z, and zoom to 2 per row.
       app.setQuery(app.query.copyWith(folderId: work.id));
@@ -132,6 +135,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
       await app.lock();
       await app.unlock('pw');
+      await app.backgroundDone();
       expect(app.query.sort, SortField.size, reason: 'Library');
       app.setQuery(app.query.copyWith(folderId: work.id));
       expect(app.query.sort, SortField.name);
@@ -183,6 +187,7 @@ void main() {
       await v.lock();
       app = AppState()..vaultDir = dir;
       await app.unlock('pw');
+      await app.backgroundDone();
     });
     await tester.pumpWidget(ChangeNotifierProvider.value(
         value: app, child: const MaterialApp(home: LibraryScreen())));

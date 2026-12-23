@@ -32,6 +32,7 @@ void main() {
       await v.lock();
       app = AppState()..vaultDir = dir;
       await app.unlock('pw');
+      await app.backgroundDone();
       await Future<void>.delayed(const Duration(milliseconds: 300));
     });
     app.debugPlayer = player;

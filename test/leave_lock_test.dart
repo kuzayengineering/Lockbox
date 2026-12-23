@@ -25,6 +25,7 @@ void main() {
       await v.lock();
       final app = AppState()..vaultDir = dir;
       await app.unlock('pw');
+      await app.backgroundDone(); // set-up after unlocking
 
       // Picker opens: Lockbox itself is paused, which alone must not lock.
       final picker = Completer<List<PickedFile>>();

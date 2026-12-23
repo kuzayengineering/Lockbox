@@ -44,6 +44,8 @@ void main() {
       expect(app.isUnlocked, isFalse);
 
       await app.unlock('pw');
+
+      await app.backgroundDone();
       await until(() => app.vault.data.items.length >= 2 && app.notice.value != null);
       final unsorted = app.vault.data.folders.singleWhere((f) => f.name == 'Unsorted');
       expect(app.vault.data.items.map((i) => i.name).toSet(),

@@ -42,6 +42,7 @@ void main() {
     await v.lock();
     app = AppState()..vaultDir = dir;
     await app.unlock('pw');
+    await app.backgroundDone();
     // Let the one-time inbox set-up after unlocking finish.
     await Future<void>.delayed(const Duration(milliseconds: 300));
     return app;

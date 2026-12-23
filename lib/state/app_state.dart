@@ -437,6 +437,18 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     await _opened(v);
   }
 
+  /// Background work started by unlocking (tests wait for it to finish).
+  final _afterOpen = <Future<void>>[];
+
+  @visibleForTesting
+  Future<void> backgroundDone() async {
+    while (_afterOpen.isNotEmpty) {
+      final all = List.of(_afterOpen);
+      _afterOpen.clear();
+      await Future.wait(all.map((f) => f.catchError((_) {})));
+    }
+  }
+
   Future<void> _opened(Vault v) async {
     _vault = v;
     // One-time clean-up of tags like "PXL_2026110612030045" that the first
@@ -448,7 +460,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
     // One-time check of photos added before Ultra HDR support.
     if (v.data.settings.hdrScanVersion < 1) {
-      unawaited(() async {
+      _afterOpen.add(() async {
         final found = await v.scanUltraHdrPhotos();
         if (_vault != v) return;
         v.data.settings.hdrScanVersion = 1;
@@ -474,7 +486,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     notice.value = null;
     cameraSetup.value = false;
     // Files sent while locked join the vault; pending shares are added.
-    unawaited(_afterUnlock(v));
+    _afterOpen.add(_afterUnlock(v));
   }
 
   Future<void> lock() async {

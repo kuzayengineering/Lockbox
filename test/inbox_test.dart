@@ -117,6 +117,7 @@ void main() {
     final app = AppState()..vaultDir = dir;
     await app.init();
     await app.unlock('pw'); // first unlock after the update sets up the inbox
+    await app.backgroundDone();
     await Future<void>.delayed(const Duration(milliseconds: 200));
     await app.lock();
 
@@ -129,6 +130,8 @@ void main() {
     expect(f.existsSync(), isFalse, reason: 'original removed once encrypted');
 
     await app.unlock('pw');
+
+    await app.backgroundDone();
     await Future<void>.delayed(const Duration(milliseconds: 300));
     final unsorted = app.vault.data.folders.singleWhere((x) => x.name == 'Unsorted');
     expect(app.vault.data.items.single.name, 'Holiday 2026.jpg');
