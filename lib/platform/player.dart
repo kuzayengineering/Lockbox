@@ -458,11 +458,8 @@ Future<({Uint8List? jpeg, int? durationMs, int? width, int? height})>
     return await () async {
       await p.setVolume(0);
       await p.open(mk.Media(Uri.file(path).toString()), play: false);
+      // Thumbnail = the very first frame of the video.
       await vc.waitUntilFirstFrameRendered;
-      if (p.state.duration > const Duration(seconds: 3)) {
-        await p.seek(const Duration(seconds: 1));
-        await Future<void>.delayed(const Duration(milliseconds: 400));
-      }
       return current(await p.screenshot(format: 'image/jpeg'));
     }()
         .timeout(const Duration(seconds: 15));

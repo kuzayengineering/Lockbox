@@ -1036,10 +1036,11 @@ class MainActivity : FlutterActivity() {
                     // MediaFormat.COLOR_TRANSFER_*: 6 = PQ (HDR10), 7 = HLG
                     out["colorTransfer"] = key(MediaMetadataRetriever.METADATA_KEY_COLOR_TRANSFER)?.toIntOrNull()
                 }
+                // Thumbnail = the very first frame of the video.
                 val frame = if (Build.VERSION.SDK_INT >= 27) {
-                    r.getScaledFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, thumbSize, thumbSize)
+                    r.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST, thumbSize, thumbSize)
                 } else {
-                    r.getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { scaled(it, thumbSize) }
+                    r.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST)?.let { scaled(it, thumbSize) }
                 } ?: r.frameAtTime?.let { scaled(it, thumbSize) }
                 if (frame != null) out["thumbnail"] = jpeg(frame)
             } else {
