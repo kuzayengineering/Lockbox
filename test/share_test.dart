@@ -22,6 +22,14 @@ void main() {
 
   Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 300));
 
+  /// Waits (up to 10 s) for [done]; slow test machines need more than 300 ms.
+  Future<void> until(bool Function() done) async {
+    for (var i = 0; i < 100 && !done(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    await settle();
+  }
+
   testWidgets('shared while locked: added to Unsorted after unlocking, no tags', (tester) async {
     await tester.runAsync(() async {
       final dir = p.join(tmp.path, 'v');
@@ -36,7 +44,7 @@ void main() {
       expect(app.isUnlocked, isFalse);
 
       await app.unlock('pw');
-      await settle();
+      await until(() => app.vault.data.items.length >= 2 && app.notice.value != null);
       final unsorted = app.vault.data.folders.singleWhere((f) => f.name == 'Unsorted');
       expect(app.vault.data.items.map((i) => i.name).toSet(),
           {'Beach trip with Sam.jpg', 'Tax return 2025.pdf'});
@@ -49,7 +57,7 @@ void main() {
       // Another share while unlocked goes straight in, same folder.
       Native.debugShared = [file('Receipt.png')];
       Native.simulateShared();
-      await settle();
+      await until(() => app.vault.data.items.length >= 3);
       expect(app.vault.data.items.length, 3);
       expect(app.vault.data.folders.where((f) => f.name == 'Unsorted').length, 1);
       await app.lock();
