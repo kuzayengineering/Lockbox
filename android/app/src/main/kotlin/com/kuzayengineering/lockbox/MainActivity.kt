@@ -807,6 +807,13 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+            "videoThumb" -> {
+                val blob = call.argument<String>("blob")!!
+                val key = call.argument<ByteArray>("key")!!
+                val size = call.argument<Int>("thumbSize") ?: 512
+                background(result) { storedVideoThumb(blob, key, size) }
+            }
+
             // Opens the system picker (any kind of file).
             "pickMedia" -> {
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -1002,6 +1009,61 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /** Thumbnail = the very first frame; if that frame is pure black, the
+     *  frame two seconds in (or halfway, for clips shorter than 4 s). */
+    private fun videoThumb(r: MediaMetadataRetriever, thumbSize: Int): Bitmap? {
+        fun at(us: Long): Bitmap? = try {
+            if (Build.VERSION.SDK_INT >= 27) {
+                r.getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST, thumbSize, thumbSize)
+            } else {
+                r.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST)?.let { scaled(it, thumbSize) }
+            }
+        } catch (_: Exception) { null }
+        val first = at(0) ?: r.frameAtTime?.let { scaled(it, thumbSize) } ?: return null
+        if (!isBlack(first)) return first
+        val durMs = try {
+            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+        } catch (_: Exception) { null } ?: 0L
+        val ms = if (durMs in 1L until 4000L) durMs / 2 else 2000L
+        return at(ms * 1000) ?: first
+    }
+
+    /** True when every pixel is black (allowing for a little compression
+     *  noise: nothing brighter than 16 out of 255). */
+    private fun isBlack(b: Bitmap): Boolean {
+        val w = b.width
+        val h = b.height
+        if (w <= 0 || h <= 0) return true
+        val row = IntArray(w)
+        for (y in 0 until h) {
+            b.getPixels(row, 0, w, 0, y, w, 1)
+            for (c in row) {
+                if ((c shr 16 and 0xff) > 16 || (c shr 8 and 0xff) > 16 || (c and 0xff) > 16) return false
+            }
+        }
+        return true
+    }
+
+    /** Remakes a stored video's thumbnail straight from its encrypted file. */
+    private fun storedVideoThumb(blob: String, key: ByteArray, thumbSize: Int): ByteArray? {
+        var lastError: Exception? = null
+        for (attempt in 1..3) {
+            val ds = EncryptedMediaDataSource(File(blob), key)
+            val r = MediaMetadataRetriever()
+            try {
+                r.setDataSource(ds)
+                return videoThumb(r, thumbSize)?.let { jpeg(it) }
+            } catch (e: Exception) {
+                lastError = e
+            } finally {
+                try { r.release() } catch (_: Exception) {}
+                try { ds.close() } catch (_: Exception) {}
+            }
+            Thread.sleep(250L * attempt)
+        }
+        throw lastError ?: IllegalStateException("unknown error")
+    }
+
     private fun probe(h: ImportHandle, kind: String, thumbSize: Int): Map<String, Any?> {
         val out = HashMap<String, Any?>()
         if (kind == "photo") {
@@ -1036,12 +1098,7 @@ class MainActivity : FlutterActivity() {
                     // MediaFormat.COLOR_TRANSFER_*: 6 = PQ (HDR10), 7 = HLG
                     out["colorTransfer"] = key(MediaMetadataRetriever.METADATA_KEY_COLOR_TRANSFER)?.toIntOrNull()
                 }
-                // Thumbnail = the very first frame of the video.
-                val frame = if (Build.VERSION.SDK_INT >= 27) {
-                    r.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST, thumbSize, thumbSize)
-                } else {
-                    r.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST)?.let { scaled(it, thumbSize) }
-                } ?: r.frameAtTime?.let { scaled(it, thumbSize) }
+                val frame = videoThumb(r, thumbSize)
                 if (frame != null) out["thumbnail"] = jpeg(frame)
             } else {
                 out["title"] = key(MediaMetadataRetriever.METADATA_KEY_TITLE)

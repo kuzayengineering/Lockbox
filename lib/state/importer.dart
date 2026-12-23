@@ -221,7 +221,7 @@ class Importer {
         try {
           final m = await mpvProbe(opened.path)
               .timeout(const Duration(seconds: 20));
-          thumb ??= m.jpeg == null ? null : await _shrinkJpeg(m.jpeg!);
+          thumb ??= m.jpeg == null ? null : await shrinkJpeg(m.jpeg!);
           item.durationMs ??= m.durationMs;
           item.width ??= m.width;
           item.height ??= m.height;
@@ -375,7 +375,7 @@ Future<Uint8List?> photoThumbnail(Uint8List bytes) async {
   }
 }
 
-Future<Uint8List?> _shrinkJpeg(Uint8List jpeg) => Isolate.run(() {
+Future<Uint8List?> shrinkJpeg(Uint8List jpeg) => Isolate.run(() {
       final im = img.decodeImage(jpeg);
       if (im == null) return null;
       final big = im.width > im.height ? im.width : im.height;

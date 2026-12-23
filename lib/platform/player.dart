@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart' as mk;
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
 
+import '../core/black_frame.dart';
 import '../core/media_server.dart';
 import '../core/models.dart';
 import '../core/vault.dart';
@@ -440,8 +441,9 @@ class _MpvPlayer extends MediaPlayer {
 /// Windows only: makes a thumbnail + reads duration/size of a plaintext
 /// video file (during import) using libmpv. Never takes longer than ~15 s:
 /// a video that can't be decoded quickly just gets no thumbnail.
+/// [source] is a file path or a URL (the private MediaServer).
 Future<({Uint8List? jpeg, int? durationMs, int? width, int? height})>
-    mpvProbe(String path) async {
+    mpvProbe(String source) async {
   final p = mk.Player();
   final vc = mkv.VideoController(p);
   ({Uint8List? jpeg, int? durationMs, int? width, int? height}) current(
@@ -457,10 +459,18 @@ Future<({Uint8List? jpeg, int? durationMs, int? width, int? height})>
   try {
     return await () async {
       await p.setVolume(0);
-      await p.open(mk.Media(Uri.file(path).toString()), play: false);
-      // Thumbnail = the very first frame of the video.
+      final uri = source.startsWith('http') ? source : Uri.file(source).toString();
+      await p.open(mk.Media(uri), play: false);
+      // Thumbnail = the very first frame of the video; if that is pure
+      // black, the frame two seconds in (halfway for clips under 4 s).
       await vc.waitUntilFirstFrameRendered;
-      return current(await p.screenshot(format: 'image/jpeg'));
+      final first = await p.screenshot(format: 'image/jpeg');
+      if (first == null || !await isBlackPicture(first)) return current(first);
+      final dur = p.state.duration;
+      if (dur <= Duration.zero) return current(first);
+      await p.seek(dur < const Duration(seconds: 4) ? dur ~/ 2 : const Duration(seconds: 2));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      return current(await p.screenshot(format: 'image/jpeg') ?? first);
     }()
         .timeout(const Duration(seconds: 15));
   } catch (_) {

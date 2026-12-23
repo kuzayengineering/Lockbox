@@ -147,6 +147,23 @@ class SettingsScreen extends StatelessWidget {
               onChanged: (v) => app.updateSettings((x) => x.muteByDefault = v),
             ),
 
+            ListTile(
+              leading: const Icon(Icons.video_library_outlined),
+              title: const Text('Remake video thumbnails'),
+              subtitle: const Text('Gives every video a new thumbnail from its very first frame '
+                  '(or two seconds in, if the first frame is pure black).'),
+              onTap: () async {
+                if (app.task.value != null) return; // something is already running
+                final r = await app.remakeVideoThumbnails();
+                if (!context.mounted) return;
+                snack(
+                    context,
+                    r.failed == 0
+                        ? 'Remade ${r.done} video thumbnail(s)'
+                        : 'Remade ${r.done}, ${r.failed} could not be read');
+              },
+            ),
+
             section('Backup'),
             ListTile(
               leading: const Icon(Icons.backup_outlined),

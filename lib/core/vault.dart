@@ -403,6 +403,13 @@ class Vault {
     return id;
   }
 
+  /// Deletes thumbnail files no longer used (after the index was saved).
+  Future<void> deleteThumbnailFiles(Iterable<String> thumbIds) async {
+    for (final t in thumbIds) {
+      await _deleteQuietly(thumbPath(t));
+    }
+  }
+
   Future<Uint8List?> readThumbnail(MediaItem item) async {
     final t = item.thumbId;
     if (t == null) return null;

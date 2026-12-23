@@ -921,6 +921,67 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     return item;
   }
 
+  /// Settings › "Remake video thumbnails": every video gets a new thumbnail
+  /// from its first frame (two seconds in if that frame is pure black).
+  /// Returns how many were remade and how many couldn't be.
+  Future<({int done, int failed})> remakeVideoThumbnails() async {
+    final v = vault;
+    final videos = v.data.items.where((i) => i.kind == MediaKind.video).toList();
+    var done = 0, failed = 0;
+    final oldThumbs = <String>[];
+    Future<void> flush() async {
+      if (!isUnlocked || _vault != v) return;
+      await changed();
+      await v.deleteThumbnailFiles(oldThumbs);
+      oldThumbs.clear();
+    }
+
+    task.value = TaskProgress('Remaking video thumbnails…', total: videos.length);
+    try {
+      for (var n = 0; n < videos.length; n++) {
+        if (!isUnlocked || _vault != v) break; // left Lockbox: stop
+        final item = videos[n];
+        task.value = TaskProgress('Remaking video thumbnails…', done: n, total: videos.length);
+        try {
+          final thumb = await _remadeThumb(v, item);
+          if (thumb == null || thumb.isEmpty || _vault != v) {
+            failed++;
+            continue;
+          }
+          final old = item.thumbId;
+          item.thumbId = await v.storeThumbnail(thumb);
+          _thumbs.remove(item.id);
+          if (old != null) oldThumbs.add(old);
+          done++;
+        } catch (_) {
+          failed++;
+        }
+        if (n % 20 == 19) await flush();
+      }
+      await flush();
+    } finally {
+      task.value = null;
+    }
+    return (done: done, failed: failed);
+  }
+
+  Future<Uint8List?> _remadeThumb(Vault v, MediaItem item) async {
+    if (Native.isAndroid) {
+      final key = await v.fileKeyFor(item);
+      try {
+        return await Native.storedVideoThumb(v.blobPath(item.blobId), key,
+            thumbSize: kThumbSize);
+      } finally {
+        key.fillRange(0, key.length, 0);
+      }
+    }
+    final server = _server;
+    if (server == null) return null;
+    final m = await mpvProbe(server.urlFor(item.blobId, mimeType: item.mimeType))
+        .timeout(const Duration(seconds: 20));
+    return m.jpeg == null ? null : await shrinkJpeg(m.jpeg!);
+  }
+
   final _thumbFixing = <String>{};
 
   /// Frame grabs run one at a time: two at once compete for the video

@@ -421,6 +421,13 @@ class Native {
         'probe', {'handle': f.handle, 'kind': kind, 'thumbSize': thumbSize});
   }
 
+  /// Android only: a fresh thumbnail for a stored (encrypted) video: its
+  /// first frame, or two seconds in if the first frame is pure black.
+  static Future<Uint8List?> storedVideoThumb(String blobPath, Uint8List key,
+          {int thumbSize = 512}) =>
+      _ch.invokeMethod<Uint8List>(
+          'videoThumb', {'blob': blobPath, 'key': key, 'thumbSize': thumbSize});
+
   /// Android only: convert image bytes to JPEG (for formats Flutter can't
   /// show directly, e.g. some HEIC files).
   static Future<Uint8List?> toJpeg(Uint8List bytes, {int maxSide = 4096}) async {
