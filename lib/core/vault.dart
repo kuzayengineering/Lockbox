@@ -328,6 +328,20 @@ class Vault {
     return id;
   }
 
+  /// Replaces an item's encrypted contents (an edited note). The new copy
+  /// is written first; the old one is deleted only after the index that
+  /// points to the new one has been saved.
+  Future<void> replaceContents(MediaItem item, Uint8List bytes) async {
+    final old = item.blobId;
+    item.blobId = await storeBytes(bytes);
+    item.sizeBytes = bytes.length;
+    await save();
+    await _deleteQuietly(blobPath(old));
+  }
+
+  /// Reads an item's whole decrypted contents (small files such as notes).
+  Future<Uint8List> readContents(MediaItem item) => readBlobBytes(blobPath(item.blobId), masterKey);
+
   // ----------------------------------------------------------------- inbox
 
   /// Sets up the send-only inbox (once) and makes sure inbox.pub is right.

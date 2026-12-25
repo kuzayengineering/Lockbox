@@ -182,6 +182,7 @@ class LibraryQuery {
       if (needle.isNotEmpty) {
         final hay = StringBuffer(i.name.toLowerCase());
         if (i.note != null) hay.write(' ${i.note!.toLowerCase()}');
+        if (i.notePreview != null) hay.write(' ${i.notePreview!.toLowerCase()}');
         for (final t in i.tagIds) {
           final tag = tagsById[t];
           if (tag != null) hay.write(' ${tag.name.toLowerCase()}');

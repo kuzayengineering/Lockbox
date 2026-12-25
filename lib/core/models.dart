@@ -5,6 +5,10 @@
 
 enum MediaKind { photo, video, audio, file }
 
+/// Notes written in Lockbox are stored as files of this type (".lbnote"),
+/// so older versions of Lockbox still open a vault that has notes.
+const kNoteMime = 'application/vnd.lockbox.note+json';
+
 /// High dynamic range format of a video.
 enum HdrFormat { none, hlg, hdr10, dolbyVision, ultraHdr }
 
@@ -41,12 +45,15 @@ class MediaItem {
     this.favorite = false,
     this.note,
     this.originalLocation,
+    this.notePreview,
+    this.noteBg,
   }) : tagIds = tagIds ?? <String>{};
 
   final String id;
 
   /// Name of the encrypted original inside the vault's `blobs` folder.
-  final String blobId;
+  /// (Changes when a note is edited and saved again.)
+  String blobId;
 
   /// Name of the encrypted thumbnail inside `thumbs`, if one was made.
   String? thumbId;
@@ -55,7 +62,7 @@ class MediaItem {
   String name;
   final MediaKind kind;
   final String mimeType;
-  final int sizeBytes;
+  int sizeBytes;
 
   /// When the file was added to Lockbox.
   final DateTime addedAt;
@@ -80,6 +87,17 @@ class MediaItem {
   /// Android: shared-storage folder such as "DCIM/Camera/".
   /// Windows: the full folder path.
   String? originalLocation;
+
+  /// Notes: the first few lines as plain text (shown on the tile and
+  /// searchable) and the page colour chosen for the note (ARGB), if any.
+  String? notePreview;
+  int? noteBg;
+
+  bool get isNote => mimeType == kNoteMime;
+
+  /// A note's title: its name without ".lbnote".
+  String get displayName =>
+      isNote && name.toLowerCase().endsWith('.lbnote') ? name.substring(0, name.length - 7) : name;
 
   /// Media date used for "date taken" sorting: falls back to date added.
   DateTime get mediaDate => createdAt ?? addedAt;
@@ -124,6 +142,8 @@ class MediaItem {
         if (favorite) 'fav': true,
         if (note != null) 'note': note,
         if (originalLocation != null) 'orig': originalLocation,
+        if (notePreview != null) 'pv': notePreview,
+        if (noteBg != null) 'nbg': noteBg,
       };
 
   factory MediaItem.fromJson(Map<String, dynamic> j) => MediaItem(
@@ -155,6 +175,8 @@ class MediaItem {
         favorite: j['fav'] == true,
         note: j['note'] as String?,
         originalLocation: j['orig'] as String?,
+        notePreview: j['pv'] as String?,
+        noteBg: j['nbg'] as int?,
       );
 }
 

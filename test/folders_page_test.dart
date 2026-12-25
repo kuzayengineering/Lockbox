@@ -144,7 +144,7 @@ void main() {
     await tester.pump();
     expect(tester.getRect(handle).bottom, lessThanOrEqualTo(screen - 48));
 
-    final add = tester.getRect(find.byType(FloatingActionButton));
+    final add = tester.getRect(find.widgetWithText(FloatingActionButton, 'Add'));
     expect(add.center.dx, lessThan(tester.view.physicalSize.width / tester.view.devicePixelRatio / 2));
 
     await tester.pump(const Duration(seconds: 2));

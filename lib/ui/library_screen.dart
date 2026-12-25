@@ -11,6 +11,7 @@ import 'common.dart';
 import 'fast_scroller.dart';
 import 'filter_sheet.dart';
 import 'folders_page.dart';
+import 'note_editor.dart';
 import 'settings_screen.dart';
 import 'view_sheet.dart';
 import 'viewer_screen.dart';
@@ -108,11 +109,25 @@ class _LibraryScreenState extends State<LibraryScreen> {
       floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
       floatingActionButton: selecting
           ? null
-          : FloatingActionButton.extended(
-              onPressed: _import,
-              icon: const Icon(Icons.add_photo_alternate_outlined),
-              label: const Text('Add'),
-            ),
+          : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              FloatingActionButton.extended(
+                heroTag: 'new-note',
+                tooltip: 'New note',
+                onPressed: () async {
+                  final note = await app.createNote();
+                  if (context.mounted) await openNote(context, note);
+                },
+                icon: const Icon(Icons.note_add_outlined),
+                label: const Text('Note'),
+              ),
+              const SizedBox(height: 12),
+              FloatingActionButton.extended(
+                heroTag: 'add-files',
+                onPressed: _import,
+                icon: const Icon(Icons.add_photo_alternate_outlined),
+                label: const Text('Add'),
+              ),
+            ]),
       body: Column(children: [
         const UpdateBanner(),
         const TaskBanner(),
@@ -476,7 +491,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
 // ------------------------------------------------------------------- grid
 
-void _openViewer(BuildContext context, List<MediaItem> items, int index) {
+void _openViewer(BuildContext context, List<MediaItem> all, int at) {
+  // Notes open in the note editor; the swipe-through viewer skips them.
+  if (all[at].isNote) {
+    openNote(context, all[at]);
+    return;
+  }
+  final items = [for (final i in all) if (!i.isNote) i];
+  final index = items.indexOf(all[at]);
   Navigator.of(context).push(PageRouteBuilder(
     opaque: false,
     barrierColor: Colors.transparent,
@@ -702,7 +724,9 @@ class _Tile extends StatelessWidget {
             child: Hero(
               tag: 'media-${item.id}',
               child: isFileTile
-                  ? _FileTile(item: item, small: small, alwaysName: isAudio)
+                  ? (item.isNote
+                      ? NoteTile(item: item, small: small)
+                      : _FileTile(item: item, small: small, alwaysName: isAudio))
                   : MediaThumb(item),
             ),
           ),
@@ -842,7 +866,11 @@ class _DetailRow extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                   child: Hero(
                     tag: 'media-${item.id}',
-                    child: isFileTile ? _FileTile(item: item, small: true) : MediaThumb(item),
+                    child: isFileTile
+                        ? (item.isNote
+                            ? NoteTile(item: item, small: true)
+                            : _FileTile(item: item, small: true))
+                        : MediaThumb(item),
                   ),
                 ),
                 if (item.kind == MediaKind.video || item.kind == MediaKind.audio)
@@ -872,8 +900,8 @@ class _DetailRow extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (view.shows(ViewField.name) || item.kind == MediaKind.audio)
-                  Text(item.name,
+                if (view.shows(ViewField.name) || item.kind == MediaKind.audio || item.isNote)
+                  Text(item.displayName,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w500)),
@@ -941,6 +969,51 @@ const kMonthGridColumns = 5;
 const _tileShadow = [Shadow(blurRadius: 4, color: Colors.black54)];
 
 /// Grid tile for a document without a picture: type icon, extension, name.
+/// A note's tile: its page colour, title and first lines of text.
+class NoteTile extends StatelessWidget {
+  const NoteTile({super.key, required this.item, required this.small});
+  final MediaItem item;
+  final bool small;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final page = item.noteBg == null ? null : Color(item.noteBg!);
+    final bg = page ?? scheme.surfaceContainerHigh;
+    final ink = page == null
+        ? scheme.onSurface
+        : (pageBrightness(page) == Brightness.dark ? Colors.white : Colors.black87);
+    final lines = (item.notePreview ?? '').split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+    final title = lines.isEmpty ? 'Untitled note' : lines.first;
+    final body = lines.skip(1).join('\n');
+    return Container(
+      color: bg,
+      padding: EdgeInsets.all(small ? 4 : 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.sticky_note_2_outlined, size: small ? 11 : 14, color: ink.withValues(alpha: 0.6)),
+          SizedBox(width: small ? 2 : 4),
+          Expanded(
+            child: Text(title,
+                maxLines: small ? 2 : 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: small ? 9.5 : 12.5, height: 1.15, fontWeight: FontWeight.w700, color: ink)),
+          ),
+        ]),
+        if (body.isNotEmpty) ...[
+          SizedBox(height: small ? 1 : 3),
+          Expanded(
+            child: Text(body,
+                overflow: TextOverflow.fade,
+                style: TextStyle(fontSize: small ? 8 : 11, height: 1.2, color: ink.withValues(alpha: 0.8))),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
 class _FileTile extends StatelessWidget {
   const _FileTile({required this.item, required this.small, this.alwaysName = false});
   final MediaItem item;

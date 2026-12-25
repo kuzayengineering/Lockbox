@@ -15,6 +15,7 @@ import '../core/crypto.dart';
 import '../core/embedded_tags.dart';
 import '../core/inbox.dart';
 import '../core/models.dart';
+import '../core/note_doc.dart';
 import '../core/mp4_probe.dart';
 import '../core/ultra_hdr.dart';
 import '../core/vault.dart';
@@ -47,6 +48,7 @@ String _ext(String name) {
 }
 
 const _fileExt = {
+  'lbnote': kNoteMime, // a Lockbox note restored earlier
   'pdf': 'application/pdf', 'txt': 'text/plain', 'md': 'text/markdown',
   'csv': 'text/csv', 'json': 'application/json', 'xml': 'application/xml',
   'log': 'text/plain', 'html': 'text/html', 'htm': 'text/html',
@@ -158,6 +160,14 @@ class Importer {
       if (kind == MediaKind.file) {
         item.createdAt = f.modified;
         if (mime == 'application/pdf') thumb = await pdfThumbnail(opened.path);
+        if (mime == kNoteMime) {
+          try {
+            final doc = NoteDoc.decode(await File(opened.path).readAsBytes());
+            item
+              ..notePreview = doc.preview
+              ..noteBg = doc.bg;
+          } catch (_) {}
+        }
       }
       if (kind == MediaKind.video || kind == MediaKind.audio) {
         final info = await probeMp4(opened.path);

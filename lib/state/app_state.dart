@@ -23,6 +23,7 @@ import '../core/mp4_probe.dart';
 import '../core/library_query.dart';
 import '../core/media_server.dart';
 import '../core/models.dart';
+import '../core/note_doc.dart';
 import '../core/ultra_hdr.dart';
 import '../core/vault.dart';
 import '../platform/native.dart';
@@ -489,7 +490,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _afterOpen.add(_afterUnlock(v));
   }
 
+  /// Run just before locking, while the vault is still open (an open note
+  /// saves what was typed).
+  final beforeLock = <Future<void> Function()>{};
+
   Future<void> lock() async {
+    if (_vault == null) return;
+    for (final f in List.of(beforeLock)) {
+      try {
+        await f().timeout(const Duration(seconds: 5));
+      } catch (_) {}
+    }
     if (_vault == null) return;
     if (compressProgress.value != null) await Native.cancelCompress();
     final v = _vault!;
@@ -849,6 +860,46 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> cancelSmallerCopy() => Native.cancelCompress();
+
+  // ----------------------------------------------------------- notes
+
+  /// A new, empty note in the folder being viewed.
+  Future<MediaItem> createNote() async {
+    final v = vault;
+    final doc = NoteDoc();
+    final bytes = doc.encode();
+    final now = DateTime.now();
+    final item = MediaItem(
+      id: randomId(8),
+      blobId: await v.storeBytes(bytes),
+      name: 'Untitled note.lbnote',
+      kind: MediaKind.file,
+      mimeType: kNoteMime,
+      sizeBytes: bytes.length,
+      addedAt: now,
+      createdAt: now,
+      folderId: showingFolders ? null : query.folderId,
+      notePreview: '',
+    );
+    v.data.items.add(item);
+    await changed();
+    return item;
+  }
+
+  Future<NoteDoc> readNote(MediaItem item) async => NoteDoc.decode(await vault.readContents(item));
+
+  /// Saves an edited note: its name follows the first line.
+  Future<void> saveNote(MediaItem item, NoteDoc doc) async {
+    final v = _vault;
+    if (v == null || !v.data.items.contains(item)) return;
+    final title = doc.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').trim();
+    item
+      ..name = '${title.isEmpty ? 'Untitled note' : title}.lbnote'
+      ..notePreview = doc.preview
+      ..noteBg = doc.bg;
+    await v.replaceContents(item, doc.encode());
+    await changed(save: false);
+  }
 
   // ----------------------------------------------------------- save frame
 
