@@ -5,10 +5,6 @@
 
 enum MediaKind { photo, video, audio, file }
 
-/// Notes written in Lockbox are stored as files of this type (".lbnote"),
-/// so older versions of Lockbox still open a vault that has notes.
-const kNoteMime = 'application/vnd.lockbox.note+json';
-
 /// High dynamic range format of a video.
 enum HdrFormat { none, hlg, hdr10, dolbyVision, ultraHdr }
 
@@ -47,6 +43,7 @@ class MediaItem {
     this.originalLocation,
     this.notePreview,
     this.noteBg,
+    this.isNote = false,
   }) : tagIds = tagIds ?? <String>{};
 
   final String id;
@@ -93,11 +90,12 @@ class MediaItem {
   String? notePreview;
   int? noteBg;
 
-  bool get isNote => mimeType == kNoteMime;
+  /// A note written in Lockbox (stored as a Word .docx document).
+  bool isNote;
 
-  /// A note's title: its name without ".lbnote".
+  /// A note's title: its name without ".docx".
   String get displayName =>
-      isNote && name.toLowerCase().endsWith('.lbnote') ? name.substring(0, name.length - 7) : name;
+      isNote && name.toLowerCase().endsWith('.docx') ? name.substring(0, name.length - 5) : name;
 
   /// Media date used for "date taken" sorting: falls back to date added.
   DateTime get mediaDate => createdAt ?? addedAt;
@@ -144,6 +142,7 @@ class MediaItem {
         if (originalLocation != null) 'orig': originalLocation,
         if (notePreview != null) 'pv': notePreview,
         if (noteBg != null) 'nbg': noteBg,
+        if (isNote) 'nt': true,
       };
 
   factory MediaItem.fromJson(Map<String, dynamic> j) => MediaItem(
@@ -177,6 +176,7 @@ class MediaItem {
         originalLocation: j['orig'] as String?,
         notePreview: j['pv'] as String?,
         noteBg: j['nbg'] as int?,
+        isNote: j['nt'] == true,
       );
 }
 

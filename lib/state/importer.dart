@@ -48,7 +48,6 @@ String _ext(String name) {
 }
 
 const _fileExt = {
-  'lbnote': kNoteMime, // a Lockbox note restored earlier
   'pdf': 'application/pdf', 'txt': 'text/plain', 'md': 'text/markdown',
   'csv': 'text/csv', 'json': 'application/json', 'xml': 'application/xml',
   'log': 'text/plain', 'html': 'text/html', 'htm': 'text/html',
@@ -160,13 +159,15 @@ class Importer {
       if (kind == MediaKind.file) {
         item.createdAt = f.modified;
         if (mime == 'application/pdf') thumb = await pdfThumbnail(opened.path);
-        if (mime == kNoteMime) {
-          try {
-            final doc = NoteDoc.decode(await File(opened.path).readAsBytes());
+        // A note restored from Lockbox earlier becomes a note again.
+        if (_ext(f.name) == 'docx' && File(opened.path).lengthSync() < 64 << 20) {
+          final doc = NoteDoc.tryDecode(await File(opened.path).readAsBytes());
+          if (doc != null) {
             item
+              ..isNote = true
               ..notePreview = doc.preview
               ..noteBg = doc.bg;
-          } catch (_) {}
+          }
         }
       }
       if (kind == MediaKind.video || kind == MediaKind.audio) {

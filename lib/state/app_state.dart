@@ -872,9 +872,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final item = MediaItem(
       id: randomId(8),
       blobId: await v.storeBytes(bytes),
-      name: 'Untitled note.lbnote',
+      name: 'Untitled note.docx',
       kind: MediaKind.file,
-      mimeType: kNoteMime,
+      mimeType: kDocxMime,
+      isNote: true,
       sizeBytes: bytes.length,
       addedAt: now,
       createdAt: now,
@@ -894,7 +895,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (v == null || !v.data.items.contains(item)) return;
     final title = doc.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').trim();
     item
-      ..name = '${title.isEmpty ? 'Untitled note' : title}.lbnote'
+      ..name = '${title.isEmpty ? 'Untitled note' : title}.docx'
       ..notePreview = doc.preview
       ..noteBg = doc.bg;
     await v.replaceContents(item, doc.encode());

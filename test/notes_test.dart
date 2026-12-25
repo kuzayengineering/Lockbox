@@ -11,6 +11,8 @@ import 'package:lockbox/core/crypto.dart';
 import 'package:lockbox/core/note_doc.dart';
 import 'package:lockbox/core/vault.dart';
 import 'package:lockbox/state/app_state.dart';
+import 'package:lockbox/state/importer.dart';
+import 'package:lockbox/platform/native.dart' show PickedFile;
 import 'package:lockbox/ui/library_screen.dart';
 import 'package:lockbox/ui/note_editor.dart';
 import 'package:path/path.dart' as p;
@@ -163,5 +165,24 @@ void main() {
       await tester.pump();
     }
     expect(app.vault.data.items, isEmpty);
+  });
+
+  test('a restored note (.docx) added back becomes a note again', () async {
+    final dir = p.join(tmp.path, 'imp');
+    final v = await Vault.create(dir, 'pw', params: KdfParams.testing);
+    final note = File(p.join(tmp.path, 'Packing.docx'))
+      ..writeAsBytesSync(NoteDoc(ops: [{'insert': 'Packing\nSocks\n'}], bg: 0xFFBBDEFB).encode());
+    final other = File(p.join(tmp.path, 'Report.docx'))..writeAsBytesSync([80, 75, 3, 4, 0, 0]);
+    await Importer(v).run([
+      PickedFile(name: 'Packing.docx', path: note.path, size: note.lengthSync()),
+      PickedFile(name: 'Report.docx', path: other.path, size: other.lengthSync()),
+    ], deleteOriginals: false);
+    final byName = {for (final i in v.data.items) i.name: i};
+    expect(byName['Packing.docx']!.isNote, isTrue);
+    expect(byName['Packing.docx']!.displayName, 'Packing');
+    expect(byName['Packing.docx']!.notePreview, contains('Socks'));
+    expect(byName['Packing.docx']!.noteBg, 0xFFBBDEFB);
+    expect(byName['Report.docx']!.isNote, isFalse, reason: 'other documents stay files');
+    await v.lock();
   });
 }
