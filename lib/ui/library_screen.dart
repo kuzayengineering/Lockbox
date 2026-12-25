@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
@@ -552,10 +553,8 @@ class _Grid extends StatelessWidget {
           for (final (label, idx) in sections) ...[
             if (label != null)
               SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
-                  child: Text(label, style: Theme.of(context).textTheme.titleSmall),
-                ),
+                child: _DateHeading(
+                    label: label, ids: [for (final i in idx) items[i].id]),
               ),
             if (details)
               SliverList(
@@ -593,6 +592,40 @@ class _Grid extends StatelessWidget {
   }
 
   static String _monthLabel(DateTime d) => DateFormat('MMMM y').format(d);
+}
+
+/// Date heading above a group of files. Long press selects everything under
+/// it; while selecting, a tap selects the whole group, or unselects it if it
+/// is already fully selected.
+class _DateHeading extends StatelessWidget {
+  const _DateHeading({required this.label, required this.ids});
+  final String label;
+  final List<String> ids;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final selecting = app.selection.isNotEmpty;
+    final all = ids.every(app.selection.contains);
+    final theme = Theme.of(context);
+    return InkWell(
+      onLongPress: () {
+        HapticFeedback.selectionClick();
+        app.selectMany(ids);
+      },
+      onTap: !selecting ? null : () => all ? app.unselectMany(ids) : app.selectMany(ids),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
+        child: Row(children: [
+          Expanded(child: Text(label, style: theme.textTheme.titleSmall)),
+          if (selecting)
+            Icon(all ? Icons.check_circle : Icons.radio_button_unchecked,
+                size: 20,
+                color: all ? theme.colorScheme.primary : theme.colorScheme.outline),
+        ]),
+      ),
+    );
+  }
 }
 
 /// Short HDR label for badges.

@@ -645,6 +645,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  /// Long-press on a date heading: select everything under it.
+  void selectMany(Iterable<String> ids) {
+    selection.addAll(ids);
+    notifyListeners();
+  }
+
+  void unselectMany(Iterable<String> ids) {
+    selection.removeAll(ids);
+    notifyListeners();
+  }
+
   void selectAll() {
     selection.addAll(results.map((i) => i.id));
     notifyListeners();
