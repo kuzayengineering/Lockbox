@@ -331,9 +331,11 @@ class Vault {
   /// Replaces an item's encrypted contents (an edited note). The new copy
   /// is written first; the old one is deleted only after the index that
   /// points to the new one has been saved.
-  Future<void> replaceContents(MediaItem item, Uint8List bytes) async {
+  Future<void> replaceContents(MediaItem item, Uint8List bytes, {void Function()? before}) async {
     final old = item.blobId;
-    item.blobId = await storeBytes(bytes);
+    final fresh = await storeBytes(bytes);
+    before?.call();
+    item.blobId = fresh;
     item.sizeBytes = bytes.length;
     await save();
     await _deleteQuietly(blobPath(old));

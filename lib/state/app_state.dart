@@ -894,11 +894,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final v = _vault;
     if (v == null || !v.data.items.contains(item)) return;
     final title = doc.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').trim();
-    item
-      ..name = '${title.isEmpty ? 'Untitled note' : title}.docx'
-      ..notePreview = doc.preview
-      ..noteBg = doc.bg;
-    await v.replaceContents(item, doc.encode());
+    // Name, preview and colour change together with the contents (saved
+    // in the same index update), never before the new contents exist.
+    await v.replaceContents(item, doc.encode(), before: () {
+      item
+        ..name = '${title.isEmpty ? 'Untitled note' : title}.docx'
+        ..notePreview = doc.preview
+        ..noteBg = doc.bg;
+    });
     await changed(save: false);
   }
 
