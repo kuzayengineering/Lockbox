@@ -104,6 +104,11 @@ void main() {
     // Back in the gallery, the note shows as a tile with its title.
     await tester.pageBack();
     await tester.pumpAndSettle();
+    // The tile updates when the save finishes (real disk time).
+    for (var i = 0; i < 100 && find.text('Trip ideas').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
     expect(find.text('Trip ideas'), findsWidgets);
     expect(find.byType(NoteTile), findsOneWidget);
     // Search finds words inside the note.

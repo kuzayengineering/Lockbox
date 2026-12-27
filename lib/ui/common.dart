@@ -60,6 +60,7 @@ class MediaThumb extends StatefulWidget {
 class _ThumbState extends State<MediaThumb> {
   Uint8List? _bytes;
   bool _done = false;
+  String? _thumbId; // reload when the item gets a new thumbnail (rotated…)
 
   @override
   void initState() {
@@ -73,14 +74,19 @@ class _ThumbState extends State<MediaThumb> {
     if (old.item.id != widget.item.id) _load();
   }
 
-  void _load() {
+  /// [keepOld]: the same item got a new thumbnail; keep showing the old
+  /// picture until the new one is ready.
+  void _load({bool keepOld = false}) {
     final app = context.read<AppState>();
-    _bytes = app.cachedThumb(widget.item);
-    _done = _bytes != null;
-    if (!_done) {
+    _thumbId = widget.item.thumbId;
+    final fresh = app.cachedThumb(widget.item);
+    if (fresh != null || !keepOld) _bytes = fresh;
+    _done = fresh != null;
+    if (fresh == null) {
       final id = widget.item.id;
+      final thumbId = _thumbId;
       app.thumbnail(widget.item).then((b) {
-        if (mounted && widget.item.id == id) {
+        if (mounted && widget.item.id == id && _thumbId == thumbId) {
           setState(() {
             _bytes = b;
             _done = true;
@@ -92,6 +98,7 @@ class _ThumbState extends State<MediaThumb> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.item.thumbId != _thumbId) _load(keepOld: true);
     final b = _bytes;
     if (b != null) {
       return Image.memory(b,

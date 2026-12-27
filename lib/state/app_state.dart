@@ -24,6 +24,7 @@ import '../core/library_query.dart';
 import '../core/media_server.dart';
 import '../core/models.dart';
 import '../core/note_doc.dart';
+import '../core/photo_rotate.dart';
 import '../core/ultra_hdr.dart';
 import '../core/vault.dart';
 import '../platform/native.dart';
@@ -58,6 +59,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     };
     Native.onShared = () => unawaited(addSharedFiles());
     Native.onCapture = () => unawaited(checkCaptureRequest());
+    beforeLock.add(saveRotations);
   }
 
   Phase phase = Phase.loading;
@@ -496,15 +498,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> lock() async {
     if (_vault == null) return;
-    for (final f in List.of(beforeLock)) {
-      try {
-        await f().timeout(const Duration(seconds: 5));
-      } catch (_) {}
-    }
+    await Future.wait([
+      for (final f in List.of(beforeLock))
+        Future.sync(f).timeout(const Duration(seconds: 5)).then((_) {}, onError: (_) {}),
+    ]);
     if (_vault == null) return;
     if (compressProgress.value != null) await Native.cancelCompress();
     final v = _vault!;
     _vault = null;
+    _rotateTimer?.cancel();
+    pendingTurns.value = const {};
     await _player?.dispose();
     _player = null;
     await _server?.stop();
@@ -903,6 +906,72 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         ..noteBg = doc.bg;
     });
     await changed(save: false);
+  }
+
+  // ----------------------------------------------------------- rotate
+
+  /// Quarter turns (clockwise) waiting to be saved, by item id. The viewer
+  /// shows them straight away; the file is saved once the taps stop.
+  final pendingTurns = ValueNotifier<Map<String, int>>(const {});
+  Timer? _rotateTimer;
+  Future<void> _rotating = Future.value();
+
+  /// Turns a photo 90° clockwise (saved a moment later).
+  void rotateClockwise(MediaItem item) {
+    final m = Map.of(pendingTurns.value);
+    m[item.id] = ((m[item.id] ?? 0) + 1) % 4;
+    pendingTurns.value = m;
+    _rotateTimer?.cancel();
+    _rotateTimer = Timer(const Duration(milliseconds: 900), () => unawaited(saveRotations()));
+  }
+
+  /// Saves the turned photos now. Returns the names of any that couldn't be.
+  Future<List<String>> saveRotations() {
+    _rotateTimer?.cancel();
+    if (pendingTurns.value.isEmpty) return _rotating.then((_) => const <String>[]);
+    final failed = <String>[];
+    final next = _rotating.then((_) async {
+      for (final MapEntry(key: id, value: turns) in pendingTurns.value.entries.toList()) {
+        final v = _vault;
+        final item = v?.itemById(id);
+        if (v == null || item == null) break;
+        try {
+          if (turns % 4 != 0) {
+            final bytes = await v.readOriginal(item);
+            final out = await compute(_rotateJob, (bytes, turns));
+            if (out == null) throw const FormatException('this kind of photo can\'t be rotated');
+            final thumb = await photoThumbnail(out);
+            final dims = await imageSize(out);
+            final oldThumb = item.thumbId;
+            final newThumb = thumb == null ? null : await v.storeThumbnail(thumb);
+            await v.replaceContents(item, out, before: () {
+              if (newThumb != null) item.thumbId = newThumb;
+              if (dims != null) {
+                item
+                  ..width = dims.$1
+                  ..height = dims.$2;
+              }
+            });
+            if (newThumb != null && oldThumb != null) await v.deleteThumbnailFiles([oldThumb]);
+            _thumbs.remove(item.id);
+          }
+        } catch (_) {
+          failed.add(item.name);
+        }
+        final m = Map.of(pendingTurns.value)..remove(id);
+        // Taps made while saving stay waiting for the next save.
+        final later = (pendingTurns.value[id] ?? 0) - turns;
+        if (later % 4 != 0) m[id] = later % 4;
+        pendingTurns.value = m;
+        if (_vault == v) await changed(save: false);
+      }
+      if (pendingTurns.value.isNotEmpty && isUnlocked) {
+        _rotateTimer = Timer(const Duration(milliseconds: 300), () => unawaited(saveRotations()));
+      }
+      return failed;
+    });
+    _rotating = next.then((_) {}, onError: (_) {});
+    return next;
   }
 
   // ----------------------------------------------------------- save frame
@@ -1358,3 +1427,6 @@ class UpdateState {
   final double? progress;
   final String? error;
 }
+
+/// Runs in a background isolate (big PNGs take a moment to turn).
+Uint8List? _rotateJob((Uint8List, int) a) => rotatePhoto(a.$1, a.$2);

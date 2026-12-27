@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/models.dart';
+import '../core/photo_rotate.dart';
 import '../platform/native.dart';
 import '../platform/player.dart';
 import '../state/app_state.dart';
@@ -435,7 +436,35 @@ class _PhotoPageState extends State<_PhotoPage> with SingleTickerProviderStateMi
   bool _nativeZoomed = false;
   Size _size = Size.zero;
 
-  bool get _hdrOverlay => _hdrCapable && widget.active && _full != null;
+  late final AppState _app = context.read<AppState>();
+  String? _blob; // which saved version of the photo is loaded
+
+  /// Quarter turns tapped but not saved into the file yet.
+  int get _turns => _app.pendingTurns.value[widget.item.id] ?? 0;
+
+  bool get _hdrOverlay => _hdrCapable && widget.active && _full != null && _turns == 0;
+
+  void _load() {
+    final blob = _blob = widget.item.blobId;
+    _app.vault.readOriginal(widget.item).then((b) {
+      if (mounted && _blob == blob) setState(() => _full = b);
+    }).catchError((_) {
+      if (mounted && _blob == blob) setState(() => _failed = true);
+    });
+  }
+
+  void _onTurns() {
+    if (!mounted || !_app.isUnlocked) return;
+    setState(() {
+      if (widget.item.blobId != _blob) {
+        // Saved turned: show the new thumbnail until the new file is read.
+        _full = null;
+        _failed = false;
+        _triedConvert = false;
+        _load();
+      }
+    });
+  }
 
   void _onHdrEvent(String method, Object? args) {
     if (!mounted || !_hdrOverlay) return;
@@ -505,15 +534,13 @@ class _PhotoPageState extends State<_PhotoPage> with SingleTickerProviderStateMi
         widget.onZoomChanged(z);
       }
     });
-    context.read<AppState>().vault.readOriginal(widget.item).then((b) {
-      if (mounted) setState(() => _full = b);
-    }).catchError((_) {
-      if (mounted) setState(() => _failed = true);
-    });
+    _load();
+    _app.pendingTurns.addListener(_onTurns);
   }
 
   @override
   void dispose() {
+    _app.pendingTurns.removeListener(_onTurns);
     if (Native.hdrListener == _onHdrEvent) Native.hdrListener = null;
     _anim.dispose();
     _tc.dispose();
@@ -600,7 +627,9 @@ class _PhotoPageState extends State<_PhotoPage> with SingleTickerProviderStateMi
               valueListenable: _tc,
               builder: (context, m, child) => Transform(transform: m, child: child),
               child: SizedBox.expand(
-                  child: Hero(tag: 'media-${widget.item.id}', child: content)),
+                  child: Hero(
+                      tag: 'media-${widget.item.id}',
+                      child: RotatedBox(quarterTurns: _turns, child: content))),
             ),
           ),
         ),
@@ -1180,6 +1209,8 @@ class _ActionRow extends StatelessWidget {
       action(item.favorite ? Icons.favorite : Icons.favorite_border, 'Favorite',
           () => app.setFavorite([item], !item.favorite)),
       action(Icons.sell_outlined, 'Tags', () => editTags(context, [item])),
+      if (item.kind == MediaKind.photo && canRotate(item.mimeType, null))
+        action(Icons.rotate_90_degrees_cw_outlined, 'Rotate', () => app.rotateClockwise(item)),
       action(Icons.info_outline, 'Info', onInfo),
       action(Icons.lock_open_outlined, 'Restore', () async {
         await restoreItems(context, [item]);
