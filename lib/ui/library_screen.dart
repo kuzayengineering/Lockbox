@@ -109,25 +109,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
       floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
       floatingActionButton: selecting
           ? null
-          : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              FloatingActionButton.extended(
-                heroTag: 'new-note',
-                tooltip: 'New note',
-                onPressed: () async {
-                  final note = await app.createNote();
-                  if (context.mounted) await openNote(context, note);
-                },
-                icon: const Icon(Icons.note_add_outlined),
-                label: const Text('Note'),
-              ),
-              const SizedBox(height: 12),
-              FloatingActionButton.extended(
-                heroTag: 'add-files',
-                onPressed: _import,
-                icon: const Icon(Icons.add_photo_alternate_outlined),
-                label: const Text('Add'),
-              ),
-            ]),
+          : FloatingActionButton.extended(
+              onPressed: _import,
+              icon: const Icon(Icons.add_photo_alternate_outlined),
+              label: const Text('Add'),
+            ),
       body: Column(children: [
         const UpdateBanner(),
         const TaskBanner(),
@@ -185,6 +171,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
           PopupMenuButton<String>(
             onSelected: (v) {
               switch (v) {
+                case 'note':
+                  _newNote(app);
                 case 'settings':
                   Navigator.push(
                       context, MaterialPageRoute(builder: (_) => const SettingsScreen()));
@@ -193,12 +181,27 @@ class _LibraryScreenState extends State<LibraryScreen> {
               }
             },
             itemBuilder: (_) => const [
+              PopupMenuItem(
+                  value: 'note',
+                  child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.note_add_outlined),
+                      title: Text('New note'))),
+              PopupMenuDivider(),
               PopupMenuItem(value: 'settings', child: Text('Settings')),
               PopupMenuItem(value: 'lock', child: Text('Lock now')),
             ],
           ),
         ],
       );
+
+  /// Menu › New note: an empty note in the folder being viewed, opened
+  /// for typing.
+  Future<void> _newNote(AppState app) async {
+    final note = await app.createNote();
+    if (mounted) await openNote(context, note);
+  }
 
   // ----------------------------------------------------------- pinch zoom
 
@@ -306,6 +309,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
         PopupMenuButton<String>(
           onSelected: (v) async {
             switch (v) {
+              case 'note':
+                await _newNote(app);
               case 'select':
                 app.selectAll();
               case 'settings':
@@ -316,6 +321,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
             }
           },
           itemBuilder: (_) => const [
+            PopupMenuItem(
+                value: 'note',
+                child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.note_add_outlined),
+                    title: Text('New note'))),
+            PopupMenuDivider(),
             PopupMenuItem(value: 'select', child: Text('Select all')),
             PopupMenuItem(value: 'settings', child: Text('Settings')),
             PopupMenuItem(value: 'lock', child: Text('Lock now')),

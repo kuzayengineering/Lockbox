@@ -68,7 +68,10 @@ void main() {
 
     // "New note" button opens an empty note.
     await tester.runAsync(() async {
-      await tester.tap(find.byTooltip('New note'));
+      await tester.tap(find.byTooltip('Show menu'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('New note'));
       for (var i = 0; i < 200 && find.byType(QuillEditor).evaluate().isEmpty; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
         await tester.pump();
@@ -155,7 +158,10 @@ void main() {
     await tester.pumpWidget(host(app));
     await tester.pump();
     await tester.runAsync(() async {
-      await tester.tap(find.byTooltip('New note'));
+      await tester.tap(find.byTooltip('Show menu'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('New note'));
       for (var i = 0; i < 200 && find.byType(QuillEditor).evaluate().isEmpty; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
         await tester.pump();
